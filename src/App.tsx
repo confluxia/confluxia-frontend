@@ -1,0 +1,513 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  Activity, ArrowDownToLine, ArrowUpFromLine, BookOpen, Box, Check, ChevronRight, CircleHelp, Clock3,
+  CodeXml, Copy, Download, FileKey2, Layers3, LockKeyhole, Network, Orbit, Radio, ShieldCheck,
+  Wallet, X,
+} from 'lucide-react'
+import { BaseError, ContractFunctionRevertedError, getAddress, isAddress, zeroAddress, type Hash } from 'viem'
+import { useConnect, useConnection, useConnectors, useDisconnect, usePublicClient, useSwitchChain, useWriteContract } from 'wagmi'
+import { formatTao, minerPoolAbi, poolAbi, pools, protocol, shortHex, testnet, type Pool } from './contracts'
+import { createNote, hashCommitment, parseNote } from './notes'
+import { prepareWithdrawal } from './proofs'
+
+type Modal = 'wallet' | 'contracts' | 'guide' | 'note'
+type Action = 'Deposit' | 'Withdraw' | 'Claim fees'
+type Transaction = { hash: Hash; action: Action; amount: string; status: 'Submitted' | 'Confirmed' | 'Reverted' }
+
+function errorMessage(error: unknown) {
+  if (error instanceof BaseError) {
+    const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError)
+    if (revert instanceof ContractFunctionRevertedError && revert.reason) return revert.reason
+    return error.shortMessage
+  }
+  return error instanceof Error ? error.message : 'The request could not be completed.'
+}
+
+function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  useEffect(() => {
+    if (state === 'idle') return
+    const timer = window.setTimeout(() => setState('idle'), 1800)
+    return () => window.clearTimeout(timer)
+  }, [state])
+
+  return (
+    <button type="button" className="icon-button copy-button" title={label} aria-label={label} onClick={async () => {
+      try {
+        await navigator.clipboard.writeText(value)
+        setState('copied')
+      } catch {
+        setState('failed')
+      }
+    }}>
+      {state === 'copied' ? <Check size={15} /> : <Copy size={15} />}
+      <span className="sr-only" role="status">{state === 'copied' ? 'Copied' : state === 'failed' ? 'Clipboard unavailable' : ''}</span>
+    </button>
+  )
+}
+
+function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const element = ref.current
+    element?.showModal()
+    return () => element?.close()
+  }, [])
+
+  return (
+    <dialog ref={ref} className="dialog" aria-labelledby="dialog-title" onCancel={(event) => { event.preventDefault(); close() }}>
+      <div className="dialog-heading">
+        <h2 id="dialog-title">{title}</h2>
+        <button type="button" className="icon-button" onClick={close} aria-label="Close dialog"><X size={19} /></button>
+      </div>
+      {children}
+    </dialog>
+  )
+}
+
+function downloadNote(note: string) {
+  const url = URL.createObjectURL(new Blob([`${note}\n`], { type: 'text/plain' }))
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'confluxia-withdrawal-note.txt'
+  anchor.click()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function AppShell({ children, open, showWallet, address, online, activity }: {
+  children: ReactNode; open: (modal: Modal) => void; showWallet: () => void; address?: string;
+  online?: boolean; activity: () => void;
+}) {
+  return (
+    <div className="app-shell">
+      <aside className="sidebar">
+        <a className="brand" href="#pools" aria-label="Confluxia home">
+          <span className="brand-icon"><Orbit size={24} strokeWidth={1.9} /></span>
+          <span>Confluxia<span className="brand-period">.</span></span>
+        </a>
+        <nav className="sidebar-nav" aria-label="Workspace">
+          <p className="nav-label">Workspace</p>
+          <a className="nav-item current" href="#pools"><Layers3 size={18} /> <span>Pools</span></a>
+          <button className="nav-item" onClick={activity}><Activity size={18} /> <span>Activity</span></button>
+          <button className="nav-item" onClick={() => open('contracts')}><CodeXml size={18} /> <span>Contracts</span></button>
+          <button className="nav-item" onClick={() => open('guide')}><BookOpen size={18} /> <span>Guide</span></button>
+        </nav>
+        <div className="sidebar-footer">
+          <span className="network-mark"><Network size={17} /></span>
+          <div><strong>Bittensor EVM</strong><span>Testnet · Chain 945</span></div>
+        </div>
+      </aside>
+
+      <div className="page">
+        <header className="topbar" id="pools">
+          <div className="breadcrumb"><Layers3 size={17} /> Privacy Pools</div>
+          <div className="top-actions">
+            <span className="network-badge"><span className={`status-dot ${online === true ? 'online' : online === false ? 'offline' : ''}`} /> Bittensor Testnet</span>
+            <button type="button" className="wallet-button" onClick={showWallet}><Wallet size={17} /> {address ? shortHex(address) : 'Connect Wallet'}</button>
+          </div>
+        </header>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+export function App() {
+  const client = usePublicClient({ chainId: testnet.id })
+  const { address, chainId } = useConnection()
+  const connect = useConnect()
+  const connectors = useConnectors()
+  const disconnect = useDisconnect()
+  const switchChain = useSwitchChain()
+  const write = useWriteContract()
+  const queryClient = useQueryClient()
+  const [pool, setPool] = useState<Pool>(pools[1])
+  const [tab, setTab] = useState<'Deposit' | 'Withdraw'>('Deposit')
+  const [modal, setModal] = useState<Modal | null>(null)
+  const [note, setNote] = useState<ReturnType<typeof createNote> | null>(null)
+  const [saved, setSaved] = useState(false)
+  const [noteInput, setNoteInput] = useState('')
+  const [recipient, setRecipient] = useState('')
+  const [loadError, setLoadError] = useState('')
+  const [operation, setOperation] = useState('')
+  const [feedback, setFeedback] = useState<{ text: string; error: boolean; action: Action }>()
+  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [checking, setChecking] = useState<Hash>()
+  const [activityFeedback, setActivityFeedback] = useState('')
+  const operationLock = useRef(false)
+  const activityRef = useRef<HTMLElement>(null)
+  const withdrawalFormVersion = useRef(0)
+  const pendingWithdrawals = useRef(new Map<Hash, number>())
+
+  const network = useQuery({
+    queryKey: ['network', testnet.id],
+    enabled: Boolean(client),
+    queryFn: async () => {
+      if (await client!.getChainId() !== testnet.id) throw new Error('The RPC is connected to a different chain.')
+      return true
+    },
+    refetchInterval: 30_000,
+  })
+  const stats = useQuery({
+    queryKey: ['pool-stats', pool.address],
+    enabled: network.data === true && !network.isError,
+    queryFn: async () => {
+      const [deposits, balance, fee] = await Promise.all([
+        client!.readContract({ address: pool.address, abi: poolAbi, functionName: 'nextIndex' }),
+        client!.getBalance({ address: pool.address }),
+        client!.readContract({ address: protocol.minerPool, abi: minerPoolAbi, functionName: 'protocolFee', args: [pool.value] }),
+      ])
+      return { deposits, balance, fee }
+    },
+    refetchInterval: 30_000,
+  })
+  const feeInfo = useQuery({
+    queryKey: ['fee-info'],
+    enabled: modal === 'contracts' && network.data === true && !network.isError,
+    queryFn: async () => {
+      const contract = { address: protocol.minerPool, abi: minerPoolAbi } as const
+      const [accrued, treasury, feeBps] = await Promise.all([
+        client!.readContract({ ...contract, functionName: 'accruedProtocolFees' }),
+        client!.readContract({ ...contract, functionName: 'feeTreasury' }),
+        client!.readContract({ ...contract, functionName: 'withdrawalFeeBps' }),
+      ])
+      return { accrued, treasury, feeBps }
+    },
+  })
+
+  const wrongChain = Boolean(address && chainId !== testnet.id)
+  const busy = Boolean(operation)
+  const mainFeedback = feedback?.action === tab ? feedback : undefined
+
+  function close() {
+    if (modal === 'note') {
+      setNote(null)
+      setSaved(false)
+    }
+    setModal(null)
+  }
+
+  function settleWithdrawal(hash: Hash, succeeded: boolean) {
+    const submittedVersion = pendingWithdrawals.current.get(hash)
+    pendingWithdrawals.current.delete(hash)
+    if (!succeeded || submittedVersion !== withdrawalFormVersion.current) return
+
+    withdrawalFormVersion.current += 1
+    setNoteInput('')
+    setRecipient('')
+    setLoadError('')
+  }
+
+  async function run(action: Action, amount: string, send: () => Promise<Hash>, onSent?: (hash: Hash) => void) {
+    if (!client || operationLock.current) return
+    operationLock.current = true
+    setFeedback(undefined)
+    let submitted: Hash | undefined
+    try {
+      const hash = await send()
+      submitted = hash
+      setTransactions((recent) => [{ hash, action, amount, status: 'Submitted' }, ...recent])
+      onSent?.(hash)
+      setOperation('Waiting for confirmation…')
+      let withdrawalReplaced = false
+      const receipt = await client.waitForTransactionReceipt({
+        hash, confirmations: 1, timeout: 60_000,
+        onReplaced: ({ reason }) => { withdrawalReplaced = reason !== 'repriced' },
+      })
+      settleWithdrawal(hash, receipt.status === 'success' && !withdrawalReplaced)
+      setTransactions((recent) => recent.map((tx) => tx.hash !== hash ? tx : {
+        ...tx, hash: receipt.transactionHash, status: receipt.status === 'success' ? 'Confirmed' : 'Reverted',
+      }))
+      if (receipt.status === 'success') {
+        setFeedback({ text: `${action === 'Claim fees' ? 'Fee claim' : action} confirmed.`, error: false, action })
+        void queryClient.invalidateQueries({ queryKey: ['pool-stats'] })
+        void queryClient.invalidateQueries({ queryKey: ['fee-info'] })
+      } else {
+        setFeedback({ text: 'The transaction reverted.', error: true, action })
+      }
+    } catch (error) {
+      setFeedback({ text: submitted ? 'Transaction submitted. Check its status in Activity.' : errorMessage(error), error: !submitted, action })
+    } finally {
+      operationLock.current = false
+      setOperation('')
+    }
+  }
+
+  async function checkTransaction(tx: Transaction) {
+    if (!client || checking) return
+    setChecking(tx.hash)
+    setActivityFeedback('')
+    try {
+      const receipt = await client.getTransactionReceipt({ hash: tx.hash })
+      settleWithdrawal(tx.hash, receipt.status === 'success')
+      setTransactions((recent) => recent.map((entry) => entry.hash === tx.hash
+        ? { ...entry, status: receipt.status === 'success' ? 'Confirmed' : 'Reverted' }
+        : entry))
+      void queryClient.invalidateQueries({ queryKey: ['pool-stats'] })
+      void queryClient.invalidateQueries({ queryKey: ['fee-info'] })
+    } catch {
+      setActivityFeedback(`The RPC has no confirmed receipt for ${shortHex(tx.hash)} yet.`)
+    } finally {
+      setChecking(undefined)
+    }
+  }
+
+  async function deposit() {
+    if (!client || !address || wrongChain || !note || !saved || operationLock.current) return
+    const pending = note
+    setOperation('Preparing deposit…')
+    await run('Deposit', `${pending.pool.amount} TAO`, async () => {
+      const commitment = await hashCommitment(pending.preimage)
+      const { request } = await client.simulateContract({
+        address: pending.pool.address, abi: poolAbi, functionName: 'deposit', args: [commitment],
+        account: address, value: pending.pool.value,
+      })
+      setOperation('Confirm deposit in wallet…')
+      return write.mutateAsync({ ...request, chainId: testnet.id })
+    }, close)
+  }
+
+  async function withdraw() {
+    if (!client || !address || wrongChain || operationLock.current) return
+    try {
+      const { pool: notePool, preimage } = parseNote(noteInput)
+      if (!isAddress(recipient.trim()) || getAddress(recipient.trim()) === zeroAddress) throw new Error('Enter a valid, nonzero EVM recipient address.')
+      const to = getAddress(recipient.trim())
+      const submittedVersion = withdrawalFormVersion.current
+      setPool(notePool)
+      await run('Withdraw', `${notePool.amount} TAO`, async () => {
+        const args = await prepareWithdrawal(client, notePool, preimage, to, setOperation)
+        setOperation('Checking withdrawal on testnet…')
+        const { request } = await client.simulateContract({ address: notePool.address, abi: poolAbi, functionName: 'withdraw', args, account: address })
+        setOperation('Confirm withdrawal in wallet…')
+        return write.mutateAsync({ ...request, chainId: testnet.id })
+      }, (hash) => {
+        pendingWithdrawals.current.set(hash, submittedVersion)
+      })
+    } catch (error) {
+      setFeedback({ text: errorMessage(error), error: true, action: 'Withdraw' })
+    }
+  }
+
+  async function claimFees() {
+    if (!client || !address || wrongChain || operationLock.current || !feeInfo.data?.accrued) return
+    setOperation('Preparing fee claim…')
+    await run('Claim fees', `${formatTao(feeInfo.data.accrued)} TAO`, async () => {
+      const { request } = await client.simulateContract({ address: protocol.minerPool, abi: minerPoolAbi, functionName: 'claimProtocolFees', account: address })
+      setOperation('Confirm fee claim in wallet…')
+      return write.mutateAsync({ ...request, chainId: testnet.id })
+    })
+  }
+
+  async function switchNetwork() {
+    await switchChain.mutateAsync({ chainId: testnet.id }).catch(() => undefined)
+  }
+
+  function updateNote(value: string) {
+    withdrawalFormVersion.current += 1
+    setNoteInput(value)
+    setLoadError('')
+    try { setPool(parseNote(value).pool) } catch { /* Accept partial input until submission. */ }
+  }
+
+  const actionLabel = busy ? operation : !address ? 'Connect Wallet' : wrongChain ? 'Switch to Bittensor Testnet' : tab === 'Deposit' ? 'Create Deposit Note' : 'Generate Proof & Withdraw'
+  const mainAction = !address ? () => setModal('wallet') : wrongChain ? switchNetwork : tab === 'Deposit' ? () => {
+    try {
+      setFeedback(undefined)
+      setNote(createNote(pool))
+      setSaved(false)
+      setModal('note')
+    } catch (error) {
+      setFeedback({ text: errorMessage(error), error: true, action: 'Deposit' })
+    }
+  } : withdraw
+
+  const statsDisplay = (value: string) => stats.isError || network.isError ? 'Unavailable' : stats.data ? value : 'Loading…'
+
+  return (
+    <AppShell open={setModal} address={address} showWallet={() => { connect.reset(); setModal('wallet') }}
+      online={network.isError ? false : network.data} activity={() => activityRef.current?.scrollIntoView({ behavior: 'smooth' })}>
+      <main className="page-content">
+        <section className="hero" aria-labelledby="page-title">
+          <div className="hero-art" aria-hidden="true" />
+          <div className="hero-content">
+            <span className="hero-tag"><ShieldCheck size={15} /> Zero-knowledge protocol</span>
+            <h1 id="page-title">TAO Privacy Pools</h1>
+            <p>Deposit testnet TAO into a fixed-denomination pool.<br className="hero-break" /> Withdraw to any EVM address with a private note.</p>
+          </div>
+        </section>
+
+        <div className="workspace-grid">
+          <section className="panel transaction-panel" aria-label="Pool transaction">
+            <div className="segmented" aria-label="Transaction type">
+              {(['Deposit', 'Withdraw'] as const).map((item) => {
+                const Icon = item === 'Deposit' ? ArrowDownToLine : ArrowUpFromLine
+                return <button key={item} type="button" aria-pressed={tab === item} onClick={() => { setTab(item); setFeedback(undefined) }} disabled={busy}><Icon size={17} /> {item}</button>
+              })}
+            </div>
+
+            {tab === 'Deposit' ? (
+              <>
+                <div className="form-heading"><h2>Select amount</h2><p>Choose the fixed amount you want to deposit.</p></div>
+                <div className="denominations" aria-label="Pool denomination">
+                  {pools.map((option) => (
+                    <button type="button" className="denomination" key={option.amount} aria-pressed={pool.address === option.address}
+                      disabled={busy} onClick={() => { setPool(option); setFeedback(undefined) }}>
+                      <span>{Number(option.amount).toLocaleString('en-US')}</span><small>TAO</small>
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="withdraw-fields">
+                <label htmlFor="withdraw-note">Withdrawal note</label>
+                <textarea id="withdraw-note" rows={2} spellCheck={false} autoComplete="off" placeholder="confluxia-v1:945:…"
+                  value={noteInput} disabled={busy} onChange={(event) => updateNote(event.target.value)} />
+                <label className="file-label"><FileKey2 size={15} /> Load note file
+                  <input type="file" accept=".txt,text/plain" className="sr-only" disabled={busy} onChange={async (event) => {
+                    const file = event.currentTarget.files?.[0]
+                    event.currentTarget.value = ''
+                    if (!file) return
+                    const version = withdrawalFormVersion.current
+                    try {
+                      if (file.size > 1024) throw new Error('Choose a Confluxia note text file.')
+                      const text = (await file.text()).trim()
+                      if (version !== withdrawalFormVersion.current) return
+                      parseNote(text)
+                      updateNote(text)
+                    } catch (error) {
+                      if (version === withdrawalFormVersion.current) setLoadError(errorMessage(error))
+                    }
+                  }} />
+                </label>
+                {loadError && <p className="feedback error" role="alert">{loadError}</p>}
+                <label htmlFor="recipient">Recipient address</label>
+                <input id="recipient" spellCheck={false} autoComplete="off" placeholder="0x…" value={recipient}
+                  disabled={busy} onChange={(event) => {
+                    withdrawalFormVersion.current += 1
+                    setRecipient(event.target.value)
+                  }} />
+              </div>
+            )}
+
+            <div className="note-banner"><LockKeyhole size={17} /><p>{tab === 'Deposit'
+              ? <>Keep your note safe. Anyone with the note can withdraw the deposit.</>
+              : <>Your browser generates the proof locally. The signing wallet pays network gas.</>}</p></div>
+            <button type="button" className="primary-button action-button" onClick={() => void mainAction()}
+              disabled={busy || switchChain.isPending || (Boolean(address) && !wrongChain && (network.data !== true || network.isError))}>
+              {!address ? <Wallet size={18} /> : tab === 'Deposit' ? <ArrowDownToLine size={18} /> : <ArrowUpFromLine size={18} />}{actionLabel}
+            </button>
+            {mainFeedback && <p className={`feedback ${mainFeedback.error ? 'error' : ''}`} role={mainFeedback.error ? 'alert' : 'status'}>{mainFeedback.text}</p>}
+            {wrongChain && switchChain.error && <p className="feedback error" role="alert">{errorMessage(switchChain.error)}</p>}
+            {network.isError && <p className="feedback error" role="alert">{errorMessage(network.error)}</p>}
+          </section>
+
+          <div className="pool-column">
+            <section className="panel details-panel" aria-labelledby="pool-title">
+              <div className="panel-heading">
+                <span className="section-icon"><Layers3 size={19} /></span>
+                <div><h2 id="pool-title">Pool Overview</h2><p>{Number(pool.amount).toLocaleString('en-US')} TAO pool</p></div>
+              </div>
+              <dl className="metrics">
+                <div><dt>Pool balance</dt><dd>{statsDisplay(`${formatTao(stats.data?.balance ?? 0n)} TAO`)}</dd></div>
+                <div><dt>Total deposits</dt><dd>{statsDisplay(new Intl.NumberFormat('en-US').format(stats.data?.deposits ?? 0))}</dd></div>
+                <div><dt>Protocol fee</dt><dd>{statsDisplay(`${formatTao(stats.data?.fee ?? 0n)} TAO`)}</dd></div>
+              </dl>
+              <div className="address-strip">
+                <div><span>Pool contract</span><code title={pool.address}>{shortHex(pool.address)}</code></div>
+                <CopyButton key={pool.address} value={pool.address} label="Copy pool address" />
+              </div>
+            </section>
+
+            <button type="button" className="guide-card" onClick={() => setModal('guide')}>
+              <span className="section-icon subtle"><CircleHelp size={19} /></span>
+              <span><strong>How it works</strong><small>Deposit, save your note, then withdraw.</small></span>
+              <ChevronRight size={17} className="guide-chevron" />
+            </button>
+          </div>
+        </div>
+
+        <section ref={activityRef} className="panel activity-panel" aria-labelledby="activity-title">
+          <div className="panel-heading activity-heading">
+            <span className="section-icon"><Activity size={19} /></span>
+            <div><h2 id="activity-title">Your Activity</h2><p>Transactions submitted in this session</p></div>
+          </div>
+          {transactions.length > 0 ? (
+            <ul className="tx-list">
+              {transactions.map((tx) => <li key={tx.hash}>
+                <div><strong>{tx.action}</strong><small>{tx.amount}</small></div>
+                <div className="tx-hash"><code title={tx.hash}>{shortHex(tx.hash)}</code><CopyButton value={tx.hash} label="Copy transaction hash" /></div>
+                {tx.status === 'Submitted' ? <button className="text-button" title="Check transaction status" onClick={() => void checkTransaction(tx)} disabled={Boolean(checking)}>{checking === tx.hash ? 'Checking…' : 'Submitted · Check'}</button>
+                  : <span className={`tx-status ${tx.status.toLowerCase()}`}>{tx.status}</span>}
+              </li>)}
+            </ul>
+          ) : (
+            <div className="activity-empty"><Clock3 size={18} /><span>No transactions yet</span></div>
+          )}
+          {activityFeedback && <p className="feedback activity-feedback" role="status">{activityFeedback}</p>}
+        </section>
+        <footer className="page-footer"><Radio size={14} /> Testnet transactions use test TAO.</footer>
+      </main>
+
+      {modal === 'wallet' && <Dialog title={address ? 'Connected Wallet' : 'Connect Wallet'} close={close}>
+        {address ? <>
+          <p>{wrongChain ? 'Switch your wallet to Bittensor EVM Testnet to use the pools.' : 'Your wallet is connected to Bittensor EVM Testnet.'}</p>
+          <div className="contract-row"><code>{address}</code><CopyButton value={address} label="Copy wallet address" /></div>
+          <div className="dialog-actions">
+            {wrongChain && <button className="primary-button" onClick={() => void switchNetwork()} disabled={switchChain.isPending}>{switchChain.isPending ? 'Switching…' : 'Switch Network'}</button>}
+            <button className="secondary-button" onClick={() => { disconnect.mutate({}); close() }}>Disconnect</button>
+          </div>
+          {wrongChain && switchChain.error && <p className="feedback error" role="alert">{errorMessage(switchChain.error)}</p>}
+        </> : <>
+          <p>Choose an EVM wallet installed in this browser.</p>
+          <div className="wallet-options">
+            {connectors.filter(({ id }) => connectors.length === 1 || id !== 'injected').map((connector) => (
+              <button type="button" className="secondary-button" key={connector.uid} disabled={connect.isPending} onClick={async () => {
+                try { await connect.mutateAsync({ connector }); close() } catch { /* Wagmi exposes the error below. */ }
+              }}><Wallet size={18} /> {connect.isPending ? 'Connecting…' : connector.name === 'Injected' ? 'Browser Wallet' : connector.name}</button>
+            ))}
+          </div>
+          {connect.error && <p className="feedback error" role="alert">{errorMessage(connect.error)}</p>}
+        </>}
+      </Dialog>}
+
+      {modal === 'note' && note && <Dialog title="Save your withdrawal note" close={close}>
+        <p>Keep this note somewhere private. It is the only way to withdraw this {note.pool.amount} TAO deposit.</p>
+        <div className="note-value"><code>{note.text}</code><CopyButton value={note.text} label="Copy withdrawal note" /></div>
+        <button className="secondary-button" type="button" onClick={() => downloadNote(note.text)}><Download size={16} /> Download note</button>
+        <label className="checkbox-label"><input type="checkbox" checked={saved} onChange={(event) => setSaved(event.target.checked)} /> I saved my note</label>
+        <button className="primary-button action-button" type="button" disabled={!saved || busy || !address || wrongChain} onClick={() => void deposit()}>{operation || 'Confirm Deposit'}</button>
+        {mainFeedback && <p className={`feedback ${mainFeedback.error ? 'error' : ''}`} role="status">{mainFeedback.text}</p>}
+      </Dialog>}
+
+      {modal === 'contracts' && <Dialog title="Testnet Contracts" close={close}>
+        <p>Bittensor EVM Testnet · Chain 945</p>
+        <div className="contract-registry">
+          {[...pools.map((entry) => [`${entry.amount} TAO pool`, entry.address]), ['Groth16 verifier', protocol.verifier], ['MiMC hasher', protocol.hasher], ['Protocol fee pool', protocol.minerPool]].map(([label, contract]) => (
+            <div className="contract-row" key={contract}><div><strong>{label}</strong><code>{contract}</code></div><CopyButton value={contract} label={`Copy ${label} address`} /></div>
+          ))}
+        </div>
+        <h3>Protocol fees</h3>
+        {feeInfo.data ? <dl className="fee-list"><div><dt>Rate</dt><dd>{feeInfo.data.feeBps / 100}%</dd></div><div><dt>Accrued</dt><dd>{formatTao(feeInfo.data.accrued)} TAO</dd></div>
+          <div><dt>Treasury</dt><dd title={feeInfo.data.treasury}>{shortHex(feeInfo.data.treasury)} <CopyButton value={feeInfo.data.treasury} label="Copy treasury address" /></dd></div></dl>
+          : <p>{feeInfo.isError || network.isError ? 'Fee data is unavailable.' : 'Loading fee data…'}</p>}
+        <button type="button" className="secondary-button" disabled={busy || !feeInfo.data?.accrued || network.isError}
+          onClick={() => !address ? setModal('wallet') : wrongChain ? void switchNetwork() : void claimFees()}>
+          {busy ? operation : 'Send accrued fees to treasury'}
+        </button>
+        {feedback?.action === 'Claim fees' && <p className={`feedback ${feedback.error ? 'error' : ''}`} role="status">{feedback.text}</p>}
+        {wrongChain && switchChain.error && <p className="feedback error" role="alert">{errorMessage(switchChain.error)}</p>}
+      </Dialog>}
+
+      {modal === 'guide' && <Dialog title="How it works" close={close}>
+        <ol className="guide-steps">
+          <li><span className="section-icon"><ArrowDownToLine size={18} /></span><div><strong>Choose a pool and deposit</strong><p>Connect a funded EVM wallet on Bittensor Testnet and select a TAO denomination.</p></div></li>
+          <li><span className="section-icon"><FileKey2 size={18} /></span><div><strong>Save the private note</strong><p>Download or copy it before confirming the deposit. Anyone with this note can withdraw the funds.</p></div></li>
+          <li><span className="section-icon"><ArrowUpFromLine size={18} /></span><div><strong>Withdraw to an EVM address</strong><p>Enter the note and a recipient. Your browser generates the proof and your signing wallet pays the gas. The protocol may deduct a withdrawal fee.</p></div></li>
+          <li><span className="section-icon"><Box size={18} /></span><div><strong>On-chain visibility</strong><p>The deposit sender, withdrawal sender and recipient are public. Using the deposit wallet to sign the withdrawal can link both transactions.</p></div></li>
+        </ol>
+      </Dialog>}
+    </AppShell>
+  )
+}
