@@ -3416,7 +3416,7 @@ __metadata:
 
 "snarkjs@patch:snarkjs@https%3A//codeload.github.com/peppersec/snarkjs/tar.gz/869181cfaf7526fe8972073d31655493a04326d5%23archive.tgz#~/.yarn/patches/snarkjs-https-60131d1da1.patch":
   version: 0.1.20
-  resolution: "snarkjs@patch:snarkjs@https%3A//codeload.github.com/peppersec/snarkjs/tar.gz/869181cfaf7526fe8972073d31655493a04326d5%23archive.tgz#~/.yarn/patches/snarkjs-https-60131d1da1.patch::version=0.1.20&hash=7e9c3a"
+  resolution: "snarkjs@patch:snarkjs@https%3A//codeload.github.com/peppersec/snarkjs/tar.gz/869181cfaf7526fe8972073d31655493a04326d5%23archive.tgz#~/.yarn/patches/snarkjs-https-60131d1da1.patch::version=0.1.20&hash=eb6eee"
   dependencies:
     big-integer: "npm:^1.6.43"
     chai: "npm:^4.2.0"
@@ -3426,7 +3426,7 @@ __metadata:
     yargs: "npm:^12.0.5"
   bin:
     snarkjs: cli.js
-  checksum: 10c0/552da1ed2e2c2810f037f9a98de351d9c67cec042aba8e6f3bd3df7798a2f990a30df9a444bf3720b9ca696bcb831c63f2045f9f7ca0cad913140374f51626a2
+  checksum: 10c0/073eb760f4c4ab1fa6e51e88373e06572d9de71677a07dd1c8c53ebecc46d305d113cb991ca1de5e938c7e7e0eef39eba6e2b9523d6138aca06b436f9104e327
   languageName: node
   linkType: hard
 

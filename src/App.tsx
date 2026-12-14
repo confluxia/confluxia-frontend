@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity, ArrowDownToLine, ArrowUpFromLine, BookOpen, Box, Check, ChevronRight, CircleHelp, Clock3,
-  CodeXml, Copy, Download, FileKey2, Layers3, LockKeyhole, Network, Orbit, Radio, ShieldCheck,
+  CodeXml, Copy, Download, FileKey2, Layers3, LockKeyhole, Menu, Network, PanelLeftClose, PanelLeftOpen, Percent, Radio, ShieldCheck,
   Wallet, X,
 } from 'lucide-react'
 import { BaseError, ContractFunctionRevertedError, getAddress, isAddress, zeroAddress, type Hash } from 'viem'
@@ -10,10 +10,25 @@ import { useConnect, useConnection, useConnectors, useDisconnect, usePublicClien
 import { formatTao, minerPoolAbi, poolAbi, pools, protocol, shortHex, testnet, type Pool } from './contracts'
 import { createNote, hashCommitment, parseNote } from './notes'
 import { prepareWithdrawal } from './proofs'
+import { ThemeToggle } from './ThemeToggle'
 
 type Modal = 'wallet' | 'contracts' | 'guide' | 'note'
 type Action = 'Deposit' | 'Withdraw' | 'Claim fees'
 type Transaction = { hash: Hash; action: Action; amount: string; status: 'Submitted' | 'Confirmed' | 'Reverted' }
+
+const logoUrl = `${import.meta.env.BASE_URL}confluxia.svg`
+const feePercent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
+const compactSidebarQuery = '(max-width: 860px)'
+
+function subscribeToSidebarViewport(onChange: () => void) {
+  const viewport = window.matchMedia(compactSidebarQuery)
+  viewport.addEventListener('change', onChange)
+  return () => viewport.removeEventListener('change', onChange)
+}
+
+function sidebarViewportIsCompact() {
+  return window.matchMedia(compactSidebarQuery).matches
+}
 
 function errorMessage(error: unknown) {
   if (error instanceof BaseError) {
@@ -79,19 +94,36 @@ function AppShell({ children, open, showWallet, address, online, activity }: {
   children: ReactNode; open: (modal: Modal) => void; showWallet: () => void; address?: string;
   online?: boolean; activity: () => void;
 }) {
+  const compactViewport = useSyncExternalStore(subscribeToSidebarViewport, sidebarViewportIsCompact)
+  const [sidebarPreference, setSidebarPreference] = useState<boolean | null>(null)
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  const collapsed = sidebarPreference ?? compactViewport
+  const sidebarLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
+  const mobileMenuLabel = mobileMenuOpen ? 'Close menu' : 'Open menu'
+
   return (
-    <div className="app-shell">
-      <aside className="sidebar">
-        <a className="brand" href="#pools" aria-label="Confluxia home">
-          <span className="brand-icon"><Orbit size={24} strokeWidth={1.9} /></span>
-          <span>Confluxia<span className="brand-period">.</span></span>
-        </a>
-        <nav className="sidebar-nav" aria-label="Workspace">
+    <div className="app-shell" data-sidebar={collapsed ? 'collapsed' : 'expanded'} data-mobile-menu={mobileMenuOpen ? 'open' : 'closed'}>
+      <aside className="sidebar" id="workspace-sidebar">
+        <div className="sidebar-header">
+          <a className="brand" href="#pools" aria-label="Confluxia home">
+            <span className="brand-icon"><img src={logoUrl} width={34} height={34} alt="" /></span>
+            <span className="brand-name">Confluxia</span>
+          </a>
+          <button type="button" className="icon-button sidebar-toggle sidebar-toggle-desktop" title={sidebarLabel} aria-label={sidebarLabel}
+            aria-expanded={!collapsed} aria-controls="workspace-sidebar" onClick={() => setSidebarPreference(!collapsed)}>
+            {collapsed ? <PanelLeftOpen size={18} aria-hidden="true" /> : <PanelLeftClose size={18} aria-hidden="true" />}
+          </button>
+          <button type="button" className="icon-button sidebar-toggle sidebar-toggle-mobile" title={mobileMenuLabel} aria-label={mobileMenuLabel}
+            aria-expanded={mobileMenuOpen} aria-controls="workspace-nav" onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
+            {mobileMenuOpen ? <X size={21} aria-hidden="true" /> : <Menu size={21} aria-hidden="true" />}
+          </button>
+        </div>
+        <nav className="sidebar-nav" id="workspace-nav" aria-label="Workspace">
           <p className="nav-label">Workspace</p>
-          <a className="nav-item current" href="#pools"><Layers3 size={18} /> <span>Pools</span></a>
-          <button className="nav-item" onClick={activity}><Activity size={18} /> <span>Activity</span></button>
-          <button className="nav-item" onClick={() => open('contracts')}><CodeXml size={18} /> <span>Contracts</span></button>
-          <button className="nav-item" onClick={() => open('guide')}><BookOpen size={18} /> <span>Guide</span></button>
+          <a className="nav-item current" href="#pools" aria-current="page" title={collapsed ? 'Pools' : undefined}><Layers3 size={18} /> <span>Pools</span></a>
+          <button type="button" className="nav-item" title={collapsed ? 'Activity' : undefined} onClick={activity}><Activity size={18} /> <span>Activity</span></button>
+          <button type="button" className="nav-item" title={collapsed ? 'Contracts' : undefined} onClick={() => open('contracts')}><CodeXml size={18} /> <span>Contracts</span></button>
+          <button type="button" className="nav-item" title={collapsed ? 'Guide' : undefined} onClick={() => open('guide')}><BookOpen size={18} /> <span>Guide</span></button>
         </nav>
         <div className="sidebar-footer">
           <span className="network-mark"><Network size={17} /></span>
@@ -103,7 +135,8 @@ function AppShell({ children, open, showWallet, address, online, activity }: {
         <header className="topbar" id="pools">
           <div className="breadcrumb"><Layers3 size={17} /> Privacy Pools</div>
           <div className="top-actions">
-            <span className="network-badge"><span className={`status-dot ${online === true ? 'online' : online === false ? 'offline' : ''}`} /> Bittensor Testnet</span>
+            <span className="network-badge"><span className={`status-dot ${online === true ? 'online' : online === false ? 'offline' : ''}`} /><span><span className="network-name">Bittensor </span>Testnet</span></span>
+            <ThemeToggle />
             <button type="button" className="wallet-button" onClick={showWallet}><Wallet size={17} /> {address ? shortHex(address) : 'Connect Wallet'}</button>
           </div>
         </header>
@@ -153,13 +186,18 @@ export function App() {
     queryKey: ['pool-stats', pool.address],
     enabled: network.data === true && !network.isError,
     queryFn: async () => {
-      const [deposits, balance, fee] = await Promise.all([
+      const [deposits, balance] = await Promise.all([
         client!.readContract({ address: pool.address, abi: poolAbi, functionName: 'nextIndex' }),
         client!.getBalance({ address: pool.address }),
-        client!.readContract({ address: protocol.minerPool, abi: minerPoolAbi, functionName: 'protocolFee', args: [pool.value] }),
       ])
-      return { deposits, balance, fee }
+      return { deposits, balance }
     },
+    refetchInterval: 30_000,
+  })
+  const feeRate = useQuery({
+    queryKey: ['protocol-withdrawal-fee', protocol.minerPool],
+    enabled: network.data === true && !network.isError,
+    queryFn: () => client!.readContract({ address: protocol.minerPool, abi: minerPoolAbi, functionName: 'withdrawalFeeBps' }),
     refetchInterval: 30_000,
   })
   const feeInfo = useQuery({
@@ -167,12 +205,11 @@ export function App() {
     enabled: modal === 'contracts' && network.data === true && !network.isError,
     queryFn: async () => {
       const contract = { address: protocol.minerPool, abi: minerPoolAbi } as const
-      const [accrued, treasury, feeBps] = await Promise.all([
+      const [accrued, treasury] = await Promise.all([
         client!.readContract({ ...contract, functionName: 'accruedProtocolFees' }),
         client!.readContract({ ...contract, functionName: 'feeTreasury' }),
-        client!.readContract({ ...contract, functionName: 'withdrawalFeeBps' }),
       ])
-      return { accrued, treasury, feeBps }
+      return { accrued, treasury }
     },
   })
 
@@ -324,18 +361,30 @@ export function App() {
   } : withdraw
 
   const statsDisplay = (value: string) => stats.isError || network.isError ? 'Unavailable' : stats.data ? value : 'Loading…'
+  const feeRateLabel = feeRate.isError || network.isError ? 'Unavailable'
+    : feeRate.data === undefined ? 'Loading…' : feePercent.format(feeRate.data / 10_000)
 
   return (
     <AppShell open={setModal} address={address} showWallet={() => { connect.reset(); setModal('wallet') }}
       online={network.isError ? false : network.data} activity={() => activityRef.current?.scrollIntoView({ behavior: 'smooth' })}>
       <main className="page-content">
         <section className="hero" aria-labelledby="page-title">
-          <div className="hero-art" aria-hidden="true" />
+          <div className="hero-art" aria-hidden="true">
+            <div className="hero-mark"><img src={logoUrl} width={240} height={240} alt="" /></div>
+          </div>
           <div className="hero-content">
             <span className="hero-tag"><ShieldCheck size={15} /> Zero-knowledge protocol</span>
             <h1 id="page-title">TAO Privacy Pools</h1>
             <p>Deposit testnet TAO into a fixed-denomination pool.<br className="hero-break" /> Withdraw to any EVM address with a private note.</p>
           </div>
+        </section>
+
+        <section className="panel protocol-fee" aria-labelledby="protocol-fee-title">
+          <div className="panel-heading">
+            <span className="section-icon"><Percent size={19} aria-hidden="true" /></span>
+            <div><h2 id="protocol-fee-title">Protocol withdrawal fee</h2><p>Applies to withdrawals from every pool.</p></div>
+          </div>
+          <output className="protocol-rate" aria-labelledby="protocol-fee-title">{feeRateLabel}</output>
         </section>
 
         <div className="workspace-grid">
@@ -412,7 +461,6 @@ export function App() {
               <dl className="metrics">
                 <div><dt>Pool balance</dt><dd>{statsDisplay(`${formatTao(stats.data?.balance ?? 0n)} TAO`)}</dd></div>
                 <div><dt>Total deposits</dt><dd>{statsDisplay(new Intl.NumberFormat('en-US').format(stats.data?.deposits ?? 0))}</dd></div>
-                <div><dt>Protocol fee</dt><dd>{statsDisplay(`${formatTao(stats.data?.fee ?? 0n)} TAO`)}</dd></div>
               </dl>
               <div className="address-strip">
                 <div><span>Pool contract</span><code title={pool.address}>{shortHex(pool.address)}</code></div>
@@ -488,10 +536,15 @@ export function App() {
             <div className="contract-row" key={contract}><div><strong>{label}</strong><code>{contract}</code></div><CopyButton value={contract} label={`Copy ${label} address`} /></div>
           ))}
         </div>
-        <h3>Protocol fees</h3>
-        {feeInfo.data ? <dl className="fee-list"><div><dt>Rate</dt><dd>{feeInfo.data.feeBps / 100}%</dd></div><div><dt>Accrued</dt><dd>{formatTao(feeInfo.data.accrued)} TAO</dd></div>
-          <div><dt>Treasury</dt><dd title={feeInfo.data.treasury}>{shortHex(feeInfo.data.treasury)} <CopyButton value={feeInfo.data.treasury} label="Copy treasury address" /></dd></div></dl>
-          : <p>{feeInfo.isError || network.isError ? 'Fee data is unavailable.' : 'Loading fee data…'}</p>}
+        <h3>Platform fees</h3>
+        <dl className="fee-list">
+          <div><dt>Withdrawal rate</dt><dd>{feeRateLabel}</dd></div>
+          {feeInfo.data && <>
+            <div><dt>Accrued</dt><dd>{formatTao(feeInfo.data.accrued)} TAO</dd></div>
+            <div><dt>Treasury</dt><dd title={feeInfo.data.treasury}>{shortHex(feeInfo.data.treasury)} <CopyButton value={feeInfo.data.treasury} label="Copy treasury address" /></dd></div>
+          </>}
+        </dl>
+        {!feeInfo.data && <p>{feeInfo.isError || network.isError ? 'Treasury data is unavailable.' : 'Loading treasury data…'}</p>}
         <button type="button" className="secondary-button" disabled={busy || !feeInfo.data?.accrued || network.isError}
           onClick={() => !address ? setModal('wallet') : wrongChain ? void switchNetwork() : void claimFees()}>
           {busy ? operation : 'Send accrued fees to treasury'}

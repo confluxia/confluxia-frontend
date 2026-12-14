@@ -66,3 +66,26 @@ index 25044d044202b3d3fbf4aecffca1cbb6f6b343ee..f01c8bd4b5edb9fa1714840e339f15b5
          if (typeof(this.witness[sId]) == "undefined") {
              throw new Error("Signal not initialized: "+fullName);
          }
+diff --git a/src/circuit.js b/src/circuit.js
+--- a/src/circuit.js
++++ b/src/circuit.js
+@@ -22,3 +22,2 @@
+ const __P__ = bigInt("21888242871839275222246405745257275088548364400416034343698204186575808495617");
+-const __MASK__ = bigInt("28948022309329048855892746252171976963317496166410141009864396001978282409983"); // 0x3FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF
+ const calculateWitness = require("./calculateWitness.js");
+@@ -44,13 +43,3 @@ module.exports = class Circuit {
+-        this.templates = {};
+-        for (let t in circuitDef.templates) {
+-            this.templates[t] = eval(" const __f= " +circuitDef.templates[t] + "\n__f");
+-        }
+-
+-        this.functions = {};
+-        for (let f in circuitDef.functions) {
+-            this.functions[f] = {
+-                params: circuitDef.functions[f].params,
+-                func: eval(" const __f= " +circuitDef.functions[f].func + "\n__f;")
+-            };
+-        }
++        this.templates = circuitDef.templates;
++        this.functions = circuitDef.functions;
+     }

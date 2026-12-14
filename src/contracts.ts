@@ -37,7 +37,6 @@ export const poolAbi = parseAbi([
 export const depositEvent = parseAbiItem('event Deposit(bytes32 indexed commitment, uint32 leafIndex, uint256 timestamp)')
 
 export const minerPoolAbi = parseAbi([
-  'function protocolFee(uint256 denomination) view returns (uint256)',
   'function withdrawalFeeBps() view returns (uint16)',
   'function accruedProtocolFees() view returns (uint256)',
   'function feeTreasury() view returns (address)',
