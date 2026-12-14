@@ -3,6 +3,10 @@ import type { Address } from 'viem'
 export const testnetDeployment = {
   chainId: 945,
   rpcUrl: 'https://test.chain.opentensor.ai',
+  precompiles: {
+    addressMapping: '0x000000000000000000000000000000000000080c',
+    balance: '0x000000000000000000000000000000000000080e',
+  },
   pools: [
     { amount: '0.1', address: '0xA5B36c12A8Fd24CEA3b5398113ff6b4cC21a5365', start: 8646608n },
     { amount: '1', address: '0xC33a52E3Ab25BAd1bb83FFe18c65DF533cD975a4', start: 8646609n },
@@ -18,6 +22,7 @@ export const testnetDeployment = {
 } as const satisfies {
   chainId: number
   rpcUrl: string
+  precompiles: Record<'addressMapping' | 'balance', Address>
   pools: readonly { amount: string; address: Address; start: bigint }[]
   protocol: Record<'minerPool' | 'hasher' | 'verifier', Address>
 }

@@ -5,20 +5,24 @@ import {
   CodeXml, Copy, Download, FileKey2, Layers3, LockKeyhole, Menu, Network, PanelLeftClose, PanelLeftOpen, Percent, Radio, ShieldCheck,
   Wallet, X,
 } from 'lucide-react'
-import { BaseError, ContractFunctionRevertedError, getAddress, isAddress, zeroAddress, type Hash } from 'viem'
+import { BaseError, ContractFunctionRevertedError, getAddress, isAddress, isAddressEqual, zeroAddress, type Hash } from 'viem'
 import { useConnect, useConnection, useConnectors, useDisconnect, usePublicClient, useSwitchChain, useWriteContract } from 'wagmi'
-import { formatTao, minerPoolAbi, poolAbi, pools, protocol, shortHex, testnet, type Pool } from './contracts'
+import { formatFeeBps, formatTao, minerPoolAbi, poolAbi, pools, protocol, readNativeBalanceWei, shortHex, testnet, type Pool } from './contracts'
 import { createNote, hashCommitment, parseNote } from './notes'
 import { prepareWithdrawal } from './proofs'
 import { ThemeToggle } from './ThemeToggle'
+import { AdminPage, adminActions, type AdminCall } from './AdminPage'
 
 type Modal = 'wallet' | 'contracts' | 'guide' | 'note'
-type Action = 'Deposit' | 'Withdraw' | 'Claim fees'
-type Transaction = { hash: Hash; action: Action; amount: string; status: 'Submitted' | 'Confirmed' | 'Reverted' }
+type Action = 'Deposit' | 'Withdraw' | 'Claim fees' | typeof adminActions[keyof typeof adminActions]
+type Transaction = { hash: Hash; action: Action; amount: string; status: 'Submitted' | 'Confirmed' | 'Reverted' | 'Cancelled' | 'Replaced' }
 
 const logoUrl = `${import.meta.env.BASE_URL}confluxia.svg`
-const feePercent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
 const compactSidebarQuery = '(max-width: 860px)'
+const adminHash = '#/admin'
+const feeContract = { address: protocol.minerPool, abi: minerPoolAbi } as const
+const ownerQueryKey = ['fee-owner', testnet.id, protocol.minerPool] as const
+const feeRateQueryKey = ['protocol-withdrawal-fee', protocol.minerPool] as const
 
 function subscribeToSidebarViewport(onChange: () => void) {
   const viewport = window.matchMedia(compactSidebarQuery)
@@ -28,6 +32,15 @@ function subscribeToSidebarViewport(onChange: () => void) {
 
 function sidebarViewportIsCompact() {
   return window.matchMedia(compactSidebarQuery).matches
+}
+
+function subscribeToPage(onChange: () => void) {
+  window.addEventListener('hashchange', onChange)
+  return () => window.removeEventListener('hashchange', onChange)
+}
+
+function isAdminRoute() {
+  return window.location.hash === adminHash
 }
 
 function errorMessage(error: unknown) {
@@ -90,9 +103,9 @@ function downloadNote(note: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function AppShell({ children, open, showWallet, address, online, activity }: {
+function AppShell({ children, open, showWallet, address, online, activity, canAdmin, adminPage }: {
   children: ReactNode; open: (modal: Modal) => void; showWallet: () => void; address?: string;
-  online?: boolean; activity: () => void;
+  online?: boolean; activity: () => void; canAdmin: boolean; adminPage: boolean;
 }) {
   const compactViewport = useSyncExternalStore(subscribeToSidebarViewport, sidebarViewportIsCompact)
   const [sidebarPreference, setSidebarPreference] = useState<boolean | null>(null)
@@ -120,10 +133,12 @@ function AppShell({ children, open, showWallet, address, online, activity }: {
         </div>
         <nav className="sidebar-nav" id="workspace-nav" aria-label="Workspace">
           <p className="nav-label">Workspace</p>
-          <a className="nav-item current" href="#pools" aria-current="page" title={collapsed ? 'Pools' : undefined}><Layers3 size={18} /> <span>Pools</span></a>
+          <a className={`nav-item${adminPage ? '' : ' current'}`} href="#pools" aria-current={adminPage ? undefined : 'page'} title={collapsed ? 'Pools' : undefined}><Layers3 size={18} /> <span>Pools</span></a>
           <button type="button" className="nav-item" title={collapsed ? 'Activity' : undefined} onClick={activity}><Activity size={18} /> <span>Activity</span></button>
           <button type="button" className="nav-item" title={collapsed ? 'Contracts' : undefined} onClick={() => open('contracts')}><CodeXml size={18} /> <span>Contracts</span></button>
           <button type="button" className="nav-item" title={collapsed ? 'Guide' : undefined} onClick={() => open('guide')}><BookOpen size={18} /> <span>Guide</span></button>
+          {canAdmin && <a className={`nav-item${adminPage ? ' current' : ''}`} href={adminHash} aria-current={adminPage ? 'page' : undefined}
+            title={collapsed ? 'Admin' : undefined}><ShieldCheck size={18} /> <span>Admin</span></a>}
         </nav>
         <div className="sidebar-footer">
           <span className="network-mark"><Network size={17} /></span>
@@ -133,7 +148,7 @@ function AppShell({ children, open, showWallet, address, online, activity }: {
 
       <div className="page">
         <header className="topbar" id="pools">
-          <div className="breadcrumb"><Layers3 size={17} /> Privacy Pools</div>
+          <div className="breadcrumb">{adminPage ? <><ShieldCheck size={17} /> Admin</> : <><Layers3 size={17} /> Privacy Pools</>}</div>
           <div className="top-actions">
             <span className="network-badge"><span className={`status-dot ${online === true ? 'online' : online === false ? 'offline' : ''}`} /><span><span className="network-name">Bittensor </span>Testnet</span></span>
             <ThemeToggle />
@@ -155,6 +170,7 @@ export function App() {
   const switchChain = useSwitchChain()
   const write = useWriteContract()
   const queryClient = useQueryClient()
+  const adminRoute = useSyncExternalStore(subscribeToPage, isAdminRoute)
   const [pool, setPool] = useState<Pool>(pools[1])
   const [tab, setTab] = useState<'Deposit' | 'Withdraw'>('Deposit')
   const [modal, setModal] = useState<Modal | null>(null)
@@ -182,32 +198,49 @@ export function App() {
     },
     refetchInterval: 30_000,
   })
+  const ready = network.data === true && !network.isError
+  const owner = useQuery({
+    queryKey: ownerQueryKey,
+    enabled: ready && Boolean(address) && chainId === testnet.id,
+    queryFn: () => client!.readContract({ ...feeContract, functionName: 'owner' }),
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: true,
+  })
+  const adminOwner = ready && address && chainId === testnet.id && !owner.isError && owner.data &&
+    isAddressEqual(address, owner.data) && !isAddressEqual(owner.data, zeroAddress) ? owner.data : undefined
+  const adminPage = adminRoute && Boolean(adminOwner)
   const stats = useQuery({
     queryKey: ['pool-stats', pool.address],
-    enabled: network.data === true && !network.isError,
+    enabled: ready && !adminPage,
     queryFn: async () => {
+      const blockNumber = await client!.getBlockNumber({ cacheTime: 0 })
       const [deposits, balance] = await Promise.all([
-        client!.readContract({ address: pool.address, abi: poolAbi, functionName: 'nextIndex' }),
-        client!.getBalance({ address: pool.address }),
+        client!.readContract({ address: pool.address, abi: poolAbi, functionName: 'nextIndex', blockNumber }),
+        readNativeBalanceWei(client!, pool.address, blockNumber).catch(() => undefined),
       ])
       return { deposits, balance }
     },
     refetchInterval: 30_000,
   })
   const feeRate = useQuery({
-    queryKey: ['protocol-withdrawal-fee', protocol.minerPool],
-    enabled: network.data === true && !network.isError,
-    queryFn: () => client!.readContract({ address: protocol.minerPool, abi: minerPoolAbi, functionName: 'withdrawalFeeBps' }),
+    queryKey: feeRateQueryKey,
+    enabled: ready,
+    queryFn: () => client!.readContract({ ...feeContract, functionName: 'withdrawalFeeBps' }),
     refetchInterval: 30_000,
+  })
+  const feeLimit = useQuery({
+    queryKey: ['fee-limit', protocol.minerPool],
+    enabled: adminPage,
+    queryFn: () => client!.readContract({ ...feeContract, functionName: 'MAX_WITHDRAWAL_FEE_BPS' }),
+    staleTime: Infinity,
   })
   const feeInfo = useQuery({
     queryKey: ['fee-info'],
-    enabled: modal === 'contracts' && network.data === true && !network.isError,
+    enabled: ready && (modal === 'contracts' || adminPage),
     queryFn: async () => {
-      const contract = { address: protocol.minerPool, abi: minerPoolAbi } as const
       const [accrued, treasury] = await Promise.all([
-        client!.readContract({ ...contract, functionName: 'accruedProtocolFees' }),
-        client!.readContract({ ...contract, functionName: 'feeTreasury' }),
+        client!.readContract({ ...feeContract, functionName: 'accruedProtocolFees' }),
+        client!.readContract({ ...feeContract, functionName: 'feeTreasury' }),
       ])
       return { accrued, treasury }
     },
@@ -236,6 +269,13 @@ export function App() {
     setLoadError('')
   }
 
+  function refreshTransactionData() {
+    void queryClient.invalidateQueries({ queryKey: ['pool-stats'] })
+    void queryClient.invalidateQueries({ queryKey: ['fee-info'] })
+    void queryClient.invalidateQueries({ queryKey: feeRateQueryKey })
+    void queryClient.invalidateQueries({ queryKey: ownerQueryKey })
+  }
+
   async function run(action: Action, amount: string, send: () => Promise<Hash>, onSent?: (hash: Hash) => void) {
     if (!client || operationLock.current) return
     operationLock.current = true
@@ -247,21 +287,24 @@ export function App() {
       setTransactions((recent) => [{ hash, action, amount, status: 'Submitted' }, ...recent])
       onSent?.(hash)
       setOperation('Waiting for confirmation…')
-      let withdrawalReplaced = false
+      let replacementStatus: 'Cancelled' | 'Replaced' | undefined
       const receipt = await client.waitForTransactionReceipt({
         hash, confirmations: 1, timeout: 60_000,
-        onReplaced: ({ reason }) => { withdrawalReplaced = reason !== 'repriced' },
+        onReplaced: ({ reason }) => {
+          if (reason === 'cancelled') replacementStatus = 'Cancelled'
+          if (reason === 'replaced') replacementStatus = 'Replaced'
+        },
       })
-      settleWithdrawal(hash, receipt.status === 'success' && !withdrawalReplaced)
+      const status = replacementStatus ?? (receipt.status === 'success' ? 'Confirmed' : 'Reverted')
+      settleWithdrawal(hash, status === 'Confirmed')
       setTransactions((recent) => recent.map((tx) => tx.hash !== hash ? tx : {
-        ...tx, hash: receipt.transactionHash, status: receipt.status === 'success' ? 'Confirmed' : 'Reverted',
+        ...tx, hash: receipt.transactionHash, status,
       }))
-      if (receipt.status === 'success') {
+      if (status === 'Confirmed') {
         setFeedback({ text: `${action === 'Claim fees' ? 'Fee claim' : action} confirmed.`, error: false, action })
-        void queryClient.invalidateQueries({ queryKey: ['pool-stats'] })
-        void queryClient.invalidateQueries({ queryKey: ['fee-info'] })
+        refreshTransactionData()
       } else {
-        setFeedback({ text: 'The transaction reverted.', error: true, action })
+        setFeedback({ text: `Transaction ${status.toLowerCase()}.`, error: true, action })
       }
     } catch (error) {
       setFeedback({ text: submitted ? 'Transaction submitted. Check its status in Activity.' : errorMessage(error), error: !submitted, action })
@@ -281,8 +324,7 @@ export function App() {
       setTransactions((recent) => recent.map((entry) => entry.hash === tx.hash
         ? { ...entry, status: receipt.status === 'success' ? 'Confirmed' : 'Reverted' }
         : entry))
-      void queryClient.invalidateQueries({ queryKey: ['pool-stats'] })
-      void queryClient.invalidateQueries({ queryKey: ['fee-info'] })
+      refreshTransactionData()
     } catch {
       setActivityFeedback(`The RPC has no confirmed receipt for ${shortHex(tx.hash)} yet.`)
     } finally {
@@ -331,8 +373,20 @@ export function App() {
     if (!client || !address || wrongChain || operationLock.current || !feeInfo.data?.accrued) return
     setOperation('Preparing fee claim…')
     await run('Claim fees', `${formatTao(feeInfo.data.accrued)} TAO`, async () => {
-      const { request } = await client.simulateContract({ address: protocol.minerPool, abi: minerPoolAbi, functionName: 'claimProtocolFees', account: address })
+      const { request } = await client.simulateContract({ ...feeContract, functionName: 'claimProtocolFees', account: address })
       setOperation('Confirm fee claim in wallet…')
+      return write.mutateAsync({ ...request, chainId: testnet.id })
+    })
+  }
+
+  async function updateProtocol(call: AdminCall) {
+    if (!client || !adminOwner || !adminPage || operationLock.current) return
+    const detail = call.functionName === 'setWithdrawalFeeBps' ? formatFeeBps(call.args[0])
+      : call.functionName === 'renounceOwnership' ? '' : shortHex(call.args[0])
+    setOperation('Checking admin transaction…')
+    await run(adminActions[call.functionName], detail, async () => {
+      const { request } = await client.simulateContract({ ...feeContract, ...call, account: adminOwner })
+      setOperation('Confirm admin transaction in wallet…')
       return write.mutateAsync({ ...request, chainId: testnet.id })
     })
   }
@@ -360,14 +414,24 @@ export function App() {
     }
   } : withdraw
 
-  const statsDisplay = (value: string) => stats.isError || network.isError ? 'Unavailable' : stats.data ? value : 'Loading…'
+  const statsDisplay = (value?: string) => {
+    if (stats.isError || network.isError) return 'Unavailable'
+    return stats.data ? value ?? 'Unavailable' : 'Loading…'
+  }
+  const poolBalance = stats.data?.balance
   const feeRateLabel = feeRate.isError || network.isError ? 'Unavailable'
-    : feeRate.data === undefined ? 'Loading…' : feePercent.format(feeRate.data / 10_000)
+    : feeRate.data === undefined ? 'Loading…' : formatFeeBps(feeRate.data)
+  const adminFeedback = feedback?.action === 'Deposit' || feedback?.action === 'Withdraw' ? undefined : feedback
 
   return (
-    <AppShell open={setModal} address={address} showWallet={() => { connect.reset(); setModal('wallet') }}
+    <AppShell open={setModal} address={address} showWallet={() => { connect.reset(); setModal('wallet') }} canAdmin={Boolean(adminOwner)} adminPage={adminPage}
       online={network.isError ? false : network.data} activity={() => activityRef.current?.scrollIntoView({ behavior: 'smooth' })}>
       <main className="page-content">
+        {adminRoute && adminOwner ? (
+          <AdminPage key={adminOwner} owner={adminOwner} feeBps={feeRate.data} maxFeeBps={feeLimit.data} feeRateLabel={feeRateLabel}
+            feeLimitError={feeLimit.isError} treasury={feeInfo.data} treasuryError={feeInfo.isError} operation={operation}
+            feedback={adminFeedback} update={updateProtocol} claim={claimFees} />
+        ) : <>
         <section className="hero" aria-labelledby="page-title">
           <div className="hero-art" aria-hidden="true">
             <div className="hero-mark"><img src={logoUrl} width={240} height={240} alt="" /></div>
@@ -459,7 +523,10 @@ export function App() {
                 <div><h2 id="pool-title">Pool Overview</h2><p>{Number(pool.amount).toLocaleString('en-US')} TAO pool</p></div>
               </div>
               <dl className="metrics">
-                <div><dt>Pool balance</dt><dd>{statsDisplay(`${formatTao(stats.data?.balance ?? 0n)} TAO`)}</dd></div>
+                <div>
+                  <dt>Pool balance</dt>
+                  <dd>{statsDisplay(poolBalance === undefined ? undefined : `${formatTao(poolBalance)} TAO`)}</dd>
+                </div>
                 <div><dt>Total deposits</dt><dd>{statsDisplay(new Intl.NumberFormat('en-US').format(stats.data?.deposits ?? 0))}</dd></div>
               </dl>
               <div className="address-strip">
@@ -475,6 +542,7 @@ export function App() {
             </button>
           </div>
         </div>
+        </>}
 
         <section ref={activityRef} className="panel activity-panel" aria-labelledby="activity-title">
           <div className="panel-heading activity-heading">
@@ -484,7 +552,7 @@ export function App() {
           {transactions.length > 0 ? (
             <ul className="tx-list">
               {transactions.map((tx) => <li key={tx.hash}>
-                <div><strong>{tx.action}</strong><small>{tx.amount}</small></div>
+                <div><strong>{tx.action}</strong>{tx.amount && <small>{tx.amount}</small>}</div>
                 <div className="tx-hash"><code title={tx.hash}>{shortHex(tx.hash)}</code><CopyButton value={tx.hash} label="Copy transaction hash" /></div>
                 {tx.status === 'Submitted' ? <button className="text-button" title="Check transaction status" onClick={() => void checkTransaction(tx)} disabled={Boolean(checking)}>{checking === tx.hash ? 'Checking…' : 'Submitted · Check'}</button>
                   : <span className={`tx-status ${tx.status.toLowerCase()}`}>{tx.status}</span>}

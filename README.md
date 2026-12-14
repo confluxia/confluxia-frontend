@@ -13,6 +13,10 @@ Open `http://127.0.0.1:5173`. Vite prints the URL when it starts. This project i
 
 `yarn typecheck` checks the TypeScript. `yarn build` prepares the prover and writes the static application to `dist/`. `yarn preview` serves that build locally.
 
+## Admin
+
+Connect the wallet returned by `owner()` on the shared fee contract and select Bittensor EVM Testnet. The sidebar then shows **Admin**. The page can update the platform withdrawal rate and treasury address, send accrued fees to the current treasury, and transfer or renounce ownership. The fee limit comes from `MAX_WITHDRAWAL_FEE_BPS()` on the contract. Renouncing ownership permanently freezes the rate and treasury address.
+
 ## Withdrawal notes and proofs
 
 Save the note before signing a deposit. Whoever holds the note can withdraw the deposit. The app keeps the note in memory and sends only the commitment on deposit. On withdrawal, it reconstructs the selected pool's Merkle path, generates the proof in a local Web Worker, and submits the proof and public inputs for a direct withdrawal. The signing wallet pays transaction gas, and the fee contract can deduct a protocol fee. The browser session's Activity list shows transaction hashes and receipt status. Closing or reloading the page clears that list.
