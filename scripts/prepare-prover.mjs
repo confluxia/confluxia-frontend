@@ -5,12 +5,12 @@ import { fileURLToPath } from 'node:url'
 import { rolldown } from 'rolldown'
 
 const frontend = fileURLToPath(new URL('../', import.meta.url))
-const ceremony = resolve(frontend, '../contracts/ceremony/v1')
+const prover = join(frontend, 'prover')
 const artifacts = process.env.CONFLUXIA_PROVER_DIR
   ? resolve(process.env.CONFLUXIA_PROVER_DIR)
-  : join(ceremony, 'artifacts/confluxia-groth16-v1')
+  : join(prover, 'confluxia-groth16-v1')
 const output = join(frontend, 'public/prover')
-const checksums = new Map((await readFile(join(ceremony, 'SHA256SUMS'), 'utf8')).trim().split(/\r?\n/)
+const checksums = new Map((await readFile(join(prover, 'SHA256SUMS'), 'utf8')).trim().split(/\r?\n/)
   .map((line) => line.trim().split(/\s+/).reverse()))
 
 await mkdir(output, { recursive: true })
