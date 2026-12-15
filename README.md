@@ -1,6 +1,6 @@
 # Confluxia frontend
 
-React, TypeScript, Vite, Tailwind CSS, wagmi, and viem for the Confluxia V2 pools on Bittensor EVM Testnet (chain `945`). Use Node.js 22.13+, 24, or 26 and Yarn 4.19.0.
+React, TypeScript, Vite, Tailwind CSS, wagmi, and viem for the Confluxia V3 pools on Bittensor EVM Testnet (chain `945`). Use Node.js 22.13+, 24, or 26 and Yarn 4.19.0.
 
 From the frontend project directory, run:
 
@@ -13,13 +13,19 @@ Open `http://127.0.0.1:5173`. Vite prints the URL when it starts. This project i
 
 `yarn typecheck` checks the TypeScript. `yarn build` prepares the prover and writes the static application to `dist/`. `yarn preview` serves that build locally.
 
+The app uses the public Bittensor EVM Testnet HTTPS RPC by default. Set `VITE_BITTENSOR_TESTNET_RPC_URL` to use a different testnet RPC.
+
 ## Admin
 
-Connect the wallet returned by `owner()` on the shared fee contract and select Bittensor EVM Testnet. The sidebar then shows **Admin**. The page can update the platform withdrawal rate and treasury address, send accrued fees to the current treasury, and transfer or renounce ownership. The fee limit comes from `MAX_WITHDRAWAL_FEE_BPS()` on the contract. Renouncing ownership permanently freezes the rate and treasury address.
+Connect the wallet returned by `owner()` on `ConfluxiaFeeManager` and select Bittensor EVM Testnet. The sidebar then shows **Admin**. The owner can schedule or cancel one withdrawal fee update, change the treasury address, and transfer or renounce ownership. The contract defines the fee limit and the notice period. Any funded wallet can apply a scheduled rate after the deadline or send accrued fees to the current treasury. Renouncing ownership cancels a pending update and permanently freezes the active rate and treasury address.
 
 ## Withdrawal notes and proofs
 
 Save the note before signing a deposit. Whoever holds the note can withdraw the deposit. The app keeps the note in memory and sends only the commitment on deposit. On withdrawal, it reconstructs the selected pool's Merkle path, generates the proof in a local Web Worker, and submits the proof and public inputs for a direct withdrawal. The signing wallet pays transaction gas, and the fee contract can deduct a protocol fee. The browser session's Activity list shows transaction hashes and receipt status. Closing or reloading the page clears that list.
+
+New deposits use the V3 pools in [the testnet config](src/config/testnet.ts). New notes include the pool address. Existing `confluxia-v1` notes resolve to their original V2 pool by denomination.
+
+When a fee update is pending, the Pools page shows the current and scheduled rates for V3 and the earliest time the update can be applied, in the visitor’s local time. For an increase, the notice links directly to the withdrawal form. The fee is determined when the withdrawal executes on-chain.
 
 The dev and build scripts use the public Confluxia v1 proving files in `prover/confluxia-groth16-v1/`. The scripts verify them against the [frontend SHA-256 manifest](prover/SHA256SUMS), compile the verified circuit functions into the worker, and copy the proving files into `public/prover/`. To use another copy of the same files, set `CONFLUXIA_PROVER_DIR` to its directory. The circuit and key total approximately 34 MB and are fetched when a user withdraws. The prover uses WebAssembly and blob workers. If the static host enforces a Content Security Policy, configure its worker policies for this runtime.
 

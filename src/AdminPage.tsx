@@ -1,31 +1,36 @@
 import { useState, type FormEvent } from 'react'
 import { Percent, ShieldCheck, Wallet } from 'lucide-react'
 import { getAddress, isAddress, isAddressEqual, zeroAddress, type Address } from 'viem'
-import { formatFeeBps, formatTao, protocol } from './contracts'
+import { formatFeeBps, formatTao, protocol, type PendingFeeUpdate } from './contracts'
+import { FeeUpdateNotice } from './FeeUpdateNotice'
 
-export const adminActions = {
-  setWithdrawalFeeBps: 'Withdrawal fee update',
+export const feeManagerActions = {
+  scheduleWithdrawalFeeUpdate: 'Fee scheduling',
+  cancelWithdrawalFeeUpdate: 'Fee update cancellation',
+  executeWithdrawalFeeUpdate: 'Fee update execution',
   setFeeTreasury: 'Treasury update',
   transferOwnership: 'Ownership transfer',
   renounceOwnership: 'Ownership renunciation',
 } as const
 
-export type AdminCall =
-  | { functionName: 'setWithdrawalFeeBps'; args: [number] }
+export type FeeManagerCall =
+  | { functionName: 'scheduleWithdrawalFeeUpdate'; args: [number] }
   | { functionName: 'setFeeTreasury' | 'transferOwnership'; args: [Address] }
-  | { functionName: 'renounceOwnership'; args: [] }
+  | { functionName: 'renounceOwnership' | 'cancelWithdrawalFeeUpdate' | 'executeWithdrawalFeeUpdate'; args: [] }
 
 type AdminPageProps = {
   owner: Address
   feeBps?: number
-  maxFeeBps?: number
+  feeRules?: { maxFeeBps: number; delay: bigint }
   feeRateLabel: string
-  feeLimitError: boolean
+  feeRulesError: boolean
+  feeStatusError: boolean
+  pending?: PendingFeeUpdate | null
   treasury?: { treasury: Address; accrued: bigint }
   treasuryError: boolean
   operation: string
   feedback?: { text: string; error: boolean }
-  update: (call: AdminCall) => Promise<void>
+  update: (call: FeeManagerCall) => Promise<void>
   claim: () => Promise<void>
 }
 
@@ -35,7 +40,8 @@ function readAddress(value: string) {
 }
 
 export function AdminPage({
-  owner, feeBps, maxFeeBps, feeRateLabel, feeLimitError, treasury, treasuryError, operation, feedback, update, claim,
+  owner, feeBps, feeRules, feeRateLabel, feeRulesError, feeStatusError, pending,
+  treasury, treasuryError, operation, feedback, update, claim,
 }: AdminPageProps) {
   const [newFee, setNewFee] = useState('')
   const [newTreasury, setNewTreasury] = useState('')
@@ -43,10 +49,14 @@ export function AdminPage({
   const [validation, setValidation] = useState<{ field: 'fee' | 'treasury' | 'owner'; message: string }>()
   const [confirmRenounce, setConfirmRenounce] = useState(false)
   const busy = Boolean(operation)
+  const maxFeeBps = feeRules?.maxFeeBps
+  const delay = feeRules?.delay
+  const notice = delay === undefined ? '' : delay % 3600n === 0n ? `${delay / 3600n} hours` : `${delay} seconds`
+  const canSchedule = pending === null && !feeStatusError && !busy && maxFeeBps !== undefined
 
   function saveFee(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (maxFeeBps === undefined) return
+    if (!canSchedule) return
     const next = Number(newFee)
     if (!newFee.trim() || !Number.isInteger(next) || next < 0 || next > maxFeeBps) {
       setValidation({ field: 'fee', message: `Enter a whole number from 0 to ${maxFeeBps} basis points.` })
@@ -54,13 +64,13 @@ export function AdminPage({
     }
     if (next === feeBps) return
     setValidation(undefined)
-    void update({ functionName: 'setWithdrawalFeeBps', args: [next] })
+    void update({ functionName: 'scheduleWithdrawalFeeUpdate', args: [next] })
   }
 
   function saveTreasury(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const next = readAddress(newTreasury)
-    if (!next || isAddressEqual(next, protocol.minerPool)) {
+    if (!next || isAddressEqual(next, protocol.feeManager)) {
       setValidation({ field: 'treasury', message: 'Enter a valid treasury address other than the fee contract address.' })
       return
     }
@@ -71,7 +81,7 @@ export function AdminPage({
   function transferOwner(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const next = readAddress(newOwner)
-    if (!next || isAddressEqual(next, owner) || isAddressEqual(next, protocol.minerPool)) {
+    if (!next || isAddressEqual(next, owner) || isAddressEqual(next, protocol.feeManager)) {
       setValidation({ field: 'owner', message: 'Enter a different, valid owner wallet address.' })
       return
     }
@@ -88,7 +98,7 @@ export function AdminPage({
           <span className="section-icon"><ShieldCheck size={21} aria-hidden="true" /></span>
           <div><h1 id="admin-title">Admin</h1><p>Manage Confluxia’s shared fee contract on Bittensor Testnet.</p></div>
         </div>
-        <div className="admin-address"><span>Fee contract</span><code>{protocol.minerPool}</code></div>
+        <div className="admin-address"><span>Fee manager</span><code>{protocol.feeManager}</code></div>
       </section>
 
       {(operation || feedback) && <p className={`admin-feedback ${feedback?.error && !operation ? 'error' : ''}`}
@@ -98,18 +108,23 @@ export function AdminPage({
         <section className="panel admin-card" aria-labelledby="admin-fee-title">
           <div className="panel-heading">
             <span className="section-icon"><Percent size={19} aria-hidden="true" /></span>
-            <div><h2 id="admin-fee-title">Withdrawal fee</h2><p>Applies across all pools.</p></div>
+            <div><h2 id="admin-fee-title">Withdrawal fee</h2><p>Applies across the current pools.</p></div>
           </div>
           <div className="admin-value"><span>Current rate</span><strong>{feeRateLabel}</strong></div>
-          <form className="admin-form" onSubmit={saveFee}>
+          {pending && !feeStatusError ? <FeeUpdateNotice pending={pending} busy={busy}
+            execute={() => void update({ functionName: 'executeWithdrawalFeeUpdate', args: [] })}
+            cancel={() => void update({ functionName: 'cancelWithdrawalFeeUpdate', args: [] })} />
+          : feeStatusError ? <p className="feedback error">Fee schedule unavailable.</p>
+          : <form className="admin-form" onSubmit={saveFee}>
             <label htmlFor="admin-fee-bps">New rate in basis points</label>
             <input id="admin-fee-bps" type="number" inputMode="numeric" min={0} max={maxFeeBps} step={1} required
-              aria-describedby="admin-fee-limit" value={newFee} placeholder={feeBps?.toString()} disabled={busy || maxFeeBps === undefined}
+              aria-describedby="admin-fee-limit" value={newFee} placeholder={feeBps?.toString()} disabled={!canSchedule}
               onChange={(event) => { setNewFee(event.target.value); setValidation(undefined) }} />
-            <small id="admin-fee-limit">{maxFeeBps === undefined ? feeLimitError ? 'Fee limit unavailable.' : 'Loading fee limit…' : `0 to ${maxFeeBps} basis points. ${maxFeeBps} bps = ${formatFeeBps(maxFeeBps)}.`}</small>
+            <small id="admin-fee-limit">{maxFeeBps === undefined ? feeRulesError ? 'Fee rules unavailable.' : 'Loading fee rules…'
+              : `0 to ${maxFeeBps} basis points. The update can be applied after ${notice}.`}</small>
             {validation?.field === 'fee' && <p className="feedback error" role="alert">{validation.message}</p>}
-            <button type="submit" className="primary-button" disabled={busy || maxFeeBps === undefined || !newFee || Number(newFee) === feeBps}>Update fee rate</button>
-          </form>
+            <button type="submit" className="primary-button" disabled={!canSchedule || !newFee || Number(newFee) === feeBps}>Schedule fee update</button>
+          </form>}
         </section>
 
         <section className="panel admin-card" aria-labelledby="admin-treasury-title">
@@ -146,7 +161,7 @@ export function AdminPage({
             <button type="submit" className="secondary-button" disabled={busy || !newOwner}>Transfer ownership</button>
           </form>
           <div className="admin-renounce">
-            <p>Renouncing ownership permanently freezes the fee rate and treasury address.</p>
+            <p>Renouncing ownership cancels any scheduled fee update and permanently freezes the fee rate and treasury address.</p>
             {confirmRenounce ? <div className="admin-buttons">
               <button type="button" className="danger-button" disabled={busy} onClick={() => {
                 setConfirmRenounce(false)

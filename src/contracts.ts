@@ -12,12 +12,15 @@ export const testnet = defineChain({
 export const rpcUrl = import.meta.env.VITE_BITTENSOR_TESTNET_RPC_URL?.trim()
   || testnet.rpcUrls.default.http[0]
 
-export const pools = testnetDeployment.pools.map((pool) => ({
-  ...pool,
-  value: parseEther(pool.amount),
-}))
+type PoolDeployment = (typeof testnetDeployment.pools)[number] | (typeof testnetDeployment.legacyPools)[number]
 
-export type Pool = (typeof pools)[number]
+function poolWithValue(pool: PoolDeployment) {
+  return { ...pool, value: parseEther(pool.amount) }
+}
+
+export const pools = testnetDeployment.pools.map(poolWithValue)
+export const legacyPools = testnetDeployment.legacyPools.map(poolWithValue)
+export type Pool = ReturnType<typeof poolWithValue>
 
 export const protocol = testnetDeployment.protocol
 
@@ -52,22 +55,46 @@ export const poolAbi = parseAbi([
 
 export const depositEvent = parseAbiItem('event Deposit(bytes32 indexed commitment, uint32 leafIndex, uint256 timestamp)')
 
-export const minerPoolAbi = parseAbi([
+export const feeManagerAbi = parseAbi([
   'function owner() view returns (address)',
   'function MAX_WITHDRAWAL_FEE_BPS() view returns (uint16)',
+  'function WITHDRAWAL_FEE_DELAY() view returns (uint64)',
   'function withdrawalFeeBps() view returns (uint16)',
+  'function pendingWithdrawalFeeUpdate() view returns (uint16 feeBps, uint64 executeAfter)',
   'function accruedProtocolFees() view returns (uint256)',
   'function feeTreasury() view returns (address)',
-  'function setWithdrawalFeeBps(uint16 feeBps)',
+  'function scheduleWithdrawalFeeUpdate(uint16 feeBps)',
+  'function cancelWithdrawalFeeUpdate()',
+  'function executeWithdrawalFeeUpdate()',
   'function setFeeTreasury(address treasury)',
   'function transferOwnership(address newOwner)',
   'function renounceOwnership()',
   'function claimProtocolFees()',
   'error FeeAboveMaximum(uint16 feeBps)',
+  'error FeeUnchanged()',
+  'error FeeUpdateAlreadyScheduled()',
+  'error NoScheduledFeeUpdate()',
+  'error FeeUpdateNotReady(uint64 executeAfter)',
   'error InvalidTreasury()',
   'error NoFeesToClaim()',
   'error TreasuryTransferFailed()',
 ])
+
+export const feeManager = { address: protocol.feeManager, abi: feeManagerAbi } as const
+
+export async function readWithdrawalFee(client: PublicClient) {
+  const { number: blockNumber, timestamp } = await client.getBlock()
+  const [rate, [pendingRate, executeAfter]] = await Promise.all([
+    client.readContract({ ...feeManager, functionName: 'withdrawalFeeBps', blockNumber }),
+    client.readContract({ ...feeManager, functionName: 'pendingWithdrawalFeeUpdate', blockNumber }),
+  ])
+  return {
+    rate,
+    pending: executeAfter === 0n ? null : { rate: pendingRate, executeAfter, ready: timestamp >= executeAfter },
+  }
+}
+
+export type PendingFeeUpdate = NonNullable<Awaited<ReturnType<typeof readWithdrawalFee>>['pending']>
 
 const feePercent = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 2 })
 
