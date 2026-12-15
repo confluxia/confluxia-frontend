@@ -43,5 +43,5 @@ Volume is the sum of successful gross deposits and withdrawals during the select
 
 - `#/pools` handles deposits and withdrawals.
 - `#/activity` shows finalized volume, pool transaction counts, network activity and transactions submitted in this session. Tap or focus a chart bar to inspect its interval.
-- `#/miners` uses the list_addresses challenge. Sign the exact displayed UTF-8 message with your sr25519 hotkey outside the browser and paste only the hex signature. Leaving this page clears the private report.
+- `#/miners` shows public hotkeys and their 24-hour volume. The private wallet report uses the list_addresses challenge. Sign the exact displayed UTF-8 message with your sr25519 hotkey outside the browser and paste only the hex signature. Leaving this page clears the private report.
 - `#/admin` shows management controls only to the verified fee manager owner on chain 945. Other visitors see Pools.
