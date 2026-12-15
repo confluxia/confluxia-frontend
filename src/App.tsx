@@ -1,3 +1,4 @@
+import { PoolInsights } from './PoolInsights'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
@@ -590,7 +591,8 @@ export function App() {
         </div>
         </>}
 
-        <section ref={activityRef} className="panel activity-panel" aria-labelledby="activity-title">
+        <section ref={activityRef} className="activity-panel" aria-label="Protocol activity"><PoolInsights /></section>
+        <section className="panel activity-panel" aria-labelledby="activity-title">
           <div className="panel-heading activity-heading">
             <span className="section-icon"><Activity size={19} /></span>
             <div><h2 id="activity-title">Your Activity</h2><p>Transactions submitted in this session</p></div>

@@ -22,6 +22,8 @@ Connect the wallet returned by `owner()` on `ConfluxiaFeeManager` and select Bit
 ## Withdrawal notes and proofs
 
 Save the note before signing a deposit. Whoever holds the note can withdraw the deposit. The app keeps the note in memory and sends only the commitment on deposit. On withdrawal, it reconstructs the selected pool's Merkle path, generates the proof in a local Web Worker, and submits the proof and public inputs for a direct withdrawal. The signing wallet pays transaction gas, and the fee contract can deduct a protocol fee. The browser session's Activity list shows transaction hashes and receipt status. Closing or reloading the page clears that list.
+For V3, the browser requests every public commitment up to the current on-chain deposit count from `/api/v1/pools/{address}/deposits` in pages of 2,048. It verifies consecutive leaf indices and checks the reconstructed root against the contract before proving. The note and selected leaf index stay local. If deposits predate the indexed range, recover the missing public deposit events before generating proofs.
+
 
 New deposits use the V3 pools in [the testnet config](src/config/testnet.ts). New notes include the pool address. Existing `confluxia-v1` notes resolve to their original V2 pool by denomination.
 
@@ -30,3 +32,9 @@ When a fee update is pending, the Pools page shows the current and scheduled rat
 The dev and build scripts use the public Confluxia v1 proving files in `prover/confluxia-groth16-v1/`. The scripts verify them against the [frontend SHA-256 manifest](prover/SHA256SUMS), compile the verified circuit functions into the worker, and copy the proving files into `public/prover/`. To use another copy of the same files, set `CONFLUXIA_PROVER_DIR` to its directory. The circuit and key total approximately 34 MB and are fetched when a user withdraws. The prover uses WebAssembly and blob workers. If the static host enforces a Content Security Policy, configure its worker policies for this runtime.
 
 The proof worker uses the [pinned websnark fork](https://github.com/tornadocash/websnark/tree/4c0af6a8b65aabea3c09f377f63c44e7a58afa6d) and its [matching snarkjs fork](https://github.com/peppersec/snarkjs/tree/869181cfaf7526fe8972073d31655493a04326d5). The included Yarn patch accepts precompiled circuit functions and evaluates ready components iteratively to fit browser worker stacks.
+
+## Indexed activity
+
+The Activity navigation item scrolls to the protocol volume report, finalized network transactions and current wallet session. The report refreshes every 30 seconds from `/api/v1/volume`. The newest page of `/api/v1/activity` refreshes every 15 seconds. Older pages stay fixed while browsing. Vite proxies these requests through the local nginx service.
+
+Volume is the sum of successful gross deposits and withdrawals during the selected period, limited to indexed history. The start and latest block times appear below the table. Zero means no matching volume in that range. The existing on-chain pool balance is a separate measurement.

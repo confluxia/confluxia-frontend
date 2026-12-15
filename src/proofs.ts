@@ -1,5 +1,5 @@
 import { parseEventLogs, isAddressEqual, isHex, size, toHex, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
-import { depositEvent, poolAbi, type Pool } from './contracts'
+import { depositEvent, poolAbi, pools, type Pool } from './contracts'
 import { hashCommitment, hashNullifier, noteScalar } from './notes'
 import { loadCircom } from './crypto-runtime'
 
@@ -7,6 +7,27 @@ type Leaf = { commitment: Hex; leafIndex: number }
 const unavailableMethod = /method not allowed|not available|not supported|method not found/i
 
 async function findDepositLeaves(client: PublicClient, pool: Pool, end: bigint, count: number): Promise<Leaf[]> {
+  // The local node prunes historical logs. V3 commitments are append-only and
+  // public. Fetch the entire prefix without identifying the user's leaf.
+  if (pools.some(entry => isAddressEqual(entry.address, pool.address))) {
+    const leaves: Leaf[] = []
+    while (leaves.length < count) {
+      const start = leaves.length
+      const limit = Math.min(2048, count - start)
+      const response = await fetch(`/api/v1/pools/${pool.address}/deposits?start=${start}&limit=${limit}`, {
+        cache: 'no-store', signal: AbortSignal.timeout(20000),
+      }).catch(() => null)
+      if (!response?.ok) throw new Error('Cannot load finalized deposits. Please retry shortly.')
+      const batch: Leaf[] = await response.json()
+      if (batch.length !== limit || batch.some((leaf, i) =>
+        leaf.leafIndex !== start + i || !isHex(leaf.commitment) || size(leaf.commitment) !== 32)) {
+        throw new Error('Deposit history is incomplete. Wait for finalization and indexing, then retry.')
+      }
+      leaves.push(...batch)
+    }
+    return leaves
+  }
+
   try {
     const logs = await client.getLogs({ address: pool.address, event: depositEvent, fromBlock: pool.start, toBlock: end, strict: true })
     if (logs.length === count) return logs.map(({ args }) => args)

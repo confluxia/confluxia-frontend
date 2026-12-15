@@ -512,3 +512,39 @@ code { font-family: ui-monospace, 'Cascadia Code', monospace; font-size: .82rem;
   html { scroll-behavior: auto; }
   *, *::before, *::after { transition-duration: .01ms !important; }
 }
+
+.insights-heading { flex-wrap: wrap; }
+.periods, .feed-nav { display: flex; gap: 4px; margin-left: auto; }
+.periods { padding: 4px; background: var(--track); border-radius: 10px; }
+.periods button { color: var(--muted); font-weight: 600; font-size: .79rem; padding: 6px 12px; border-radius: 7px; }
+.periods button[aria-pressed=true] { color: var(--accent); background: var(--surface); box-shadow: var(--panel-shadow); }
+.volume-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; padding: 20px; font-variant-numeric: tabular-nums; }
+.volume-metrics div { padding: 14px 16px; border-radius: 12px; background: var(--raised); }
+.volume-metrics div:first-child { color: var(--accent); background: var(--blue-soft); }
+.volume-metrics span { font-size: .8rem; color: var(--muted); }
+.volume-metrics strong { display: block; font-family: var(--font-display); font-size: 1.36rem; overflow-wrap: anywhere; }
+.pool-stats { width: 100%; font-size: .86rem; font-variant-numeric: tabular-nums; }
+.pool-stats th, .pool-stats td { padding: 11px 21px; text-align: right; border-bottom: 1px solid var(--border); }
+.pool-stats th:first-child { text-align: left; }
+.pool-stats thead { color: var(--muted); font-size: .77rem; }
+.pool-stats tbody tr:hover { background: var(--raised); }
+.volume-track { display: inline-block; vertical-align: middle; width: 7vw; max-width: 130px; border-radius: 5px; background: var(--track); margin-left: 14px; }
+.volume-track span { display: block; height: 6px; background: var(--accent); border-radius: inherit; }
+.index-note { padding: 14px 21px; color: var(--muted); font-size: .79rem; }
+.feed-nav { padding: 12px 21px; justify-content: flex-end; }
+.network-feed code { font-size: .8rem; }
+@media (max-width: 760px) {
+  .periods { margin-left: 0; width: 100%; }
+  .periods button { flex: 1; padding: 6px 2px; }
+  .volume-metrics { grid-template-columns: repeat(2, 1fr); padding: 12px; gap: 8px; }
+  .volume-metrics div:first-child { grid-column: span 2; }
+  .volume-metrics div { padding: 10px; }
+  .volume-metrics strong { font-size: 1.1rem; }
+  .pool-stats th, .pool-stats td { font-size: .72rem; padding: 10px 5px; }
+  .volume-track { display: none; }
+  .network-feed li { grid-template-columns: 1fr auto; padding: 10px 0; }
+  .network-feed li > div:nth-child(2) { grid-row: 2; }
+  .network-feed .tx-status { grid-column: 2; grid-row: 1; }
+  .insights-heading { padding: 12px; gap: 8px; }
+  .insights-heading > div:first-of-type { flex: 1; }
+}
