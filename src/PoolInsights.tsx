@@ -5,7 +5,11 @@ import { formatTao, pools, shortHex } from './contracts'
 
 type Volume = { deposit_wei: string; withdrawal_wei: string; total_wei: string }
 type Block = { block_number: number; block_time: string }
+type Bucket = Pick<Volume, 'deposit_wei' | 'withdrawal_wei'> & {
+  start: string; end: string; transactions: number
+}
 type Report = {
+  series: Bucket[]
   indexed_from: Block | null
   indexed_through: Block | null
   windows: Record<string, Volume>
@@ -31,10 +35,41 @@ const time = (value: string) => new Date(value).toLocaleString(undefined, {
   day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
 })
 
+function Charts({ series }: { series: Bucket[] }) {
+  const [hover, setHover] = useState<number>()
+  if (!series?.length) return null
+  const peak = Math.max(...series.flatMap(b => [Number(b.deposit_wei), Number(b.withdrawal_wei)])) || 1
+  const maxCount = Math.max(1, ...series.map(b => b.transactions))
+  const selected = hover === undefined ? undefined : series[hover]
+  return <div className="charts">
+    {['Volume · TAO', 'Pool transactions'].map((title, chart) => (
+      <figure key={title} onMouseLeave={() => setHover(undefined)}>
+        <figcaption>{title}<small>{chart ? "Peak " + Math.max(...series.map(b => b.transactions)) : "Peak " + tao(series.flatMap(b => [b.deposit_wei, b.withdrawal_wei]).reduce((a, b) => BigInt(a) > BigInt(b) ? a : b))}</small></figcaption>
+        <div className="chart-key">{chart === 0 ? <>
+          <span>Deposits {selected && tao(selected.deposit_wei)}</span>
+          <span>Withdrawals {selected && tao(selected.withdrawal_wei)}</span>
+        </> : <span>Transactions {selected?.transactions}</span>}</div>
+        <div className="chart-grid">
+          {series.map((b, i) => <button key={i} type="button" className={hover === i ? 'highlight' : ''}
+            aria-label={time(b.start) + ', ' + tao(b.deposit_wei) + ' TAO deposited, ' + tao(b.withdrawal_wei) + ' TAO withdrawn, ' + b.transactions + ' transactions'}
+            onMouseEnter={() => setHover(i)} onClick={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(undefined)}>
+            {chart === 0 ? <>
+              <i style={{ height: Number(b.deposit_wei) / peak * 100 + '%' }} />
+              <i style={{ height: Number(b.withdrawal_wei) / peak * 100 + '%' }} />
+            </> : <i style={{ height: b.transactions / maxCount * 100 + '%' }} />}
+          </button>)}
+        </div>
+        <div className="chart-range"><span>{time((selected ?? series[0]).start)}</span>
+          <span>{time((selected ?? series[series.length - 1]).end)}</span></div>
+      </figure>
+    ))}
+  </div>
+}
+
 function VolumePanel() {
   const [period, setPeriod] = useState('24h')
   const query = useQuery({
-    queryKey: ['protocol-volume'], queryFn: ({ signal }) => read<Report>('volume', signal),
+    queryKey: ['protocol-volume', period], queryFn: ({ signal }) => read<Report>('volume?period=' + period, signal),
     refetchInterval: 30_000,
   })
   const report = query.data
@@ -56,6 +91,7 @@ function VolumePanel() {
         <div><span>Deposited</span><strong>{tao(total.deposit_wei)} TAO</strong></div>
         <div><span>Withdrawn</span><strong>{tao(total.withdrawal_wei)} TAO</strong></div>
       </div>
+      <Charts series={report.series} />
       <table className="pool-stats">
         <thead><tr><th>Pool</th><th>Deposits</th><th>Withdrawals</th><th>Total</th></tr></thead>
         <tbody>{pools.map(pool => {
@@ -100,7 +136,7 @@ function ActivityPanel() {
     {query.data?.items.length === 0 && <div className="activity-empty">No transactions in the indexed blocks yet.</div>}
     <ul className="tx-list network-feed">{query.data?.items.map(item => <li key={item.tx_hash}>
       <div><strong>{actionLabel(item)}</strong><small>{time(item.block_time)} · #{item.block_number}</small></div>
-      <div><code title={item.tx_hash}>{shortHex(item.tx_hash)}</code><small>{item.source === 'native' ? 'Native EVM' : 'Ethereum'}</small></div>
+      <div><code title={item.tx_hash}>{shortHex(item.tx_hash)}</code><small>{item.source === 'native' ? 'Bittensor EVM · Native' : 'Bittensor EVM'}</small></div>
       <span className={'tx-status ' + (item.successful ? 'confirmed' : 'reverted')}>{item.successful ? 'Confirmed' : 'Reverted'}</span>
     </li>)}</ul>
     {(cursor || next) && <div className="feed-nav">

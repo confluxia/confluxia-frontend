@@ -1,8 +1,9 @@
+import { MinersPage } from './MinersPage'
 import { PoolInsights } from './PoolInsights'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Activity, ArrowDownToLine, ArrowUpFromLine, BookOpen, Box, Check, ChevronRight, CircleHelp, Clock3,
+  Activity, Users, ArrowDownToLine, ArrowUpFromLine, BookOpen, Box, Check, ChevronRight, CircleHelp, Clock3,
   CodeXml, Copy, Download, FileKey2, Layers3, LockKeyhole, Menu, Network, PanelLeftClose, PanelLeftOpen, Percent, Radio, ShieldCheck,
   Wallet, X,
 } from 'lucide-react'
@@ -40,8 +41,13 @@ function subscribeToPage(onChange: () => void) {
   return () => window.removeEventListener('hashchange', onChange)
 }
 
-function isAdminRoute() {
-  return window.location.hash === adminHash
+function currentPage() {
+  switch (window.location.hash) {
+    case adminHash: return 'Admin'
+    case '#/activity': return 'Activity'
+    case '#/miners': return 'Miners'
+    default: return 'Pools'
+  }
 }
 
 function errorMessage(error: unknown) {
@@ -104,22 +110,27 @@ function downloadNote(note: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function AppShell({ children, open, showWallet, address, online, activity, canAdmin, adminPage }: {
+function AppShell({ children, open, showWallet, address, online, page, canAdmin }: {
   children: ReactNode; open: (modal: Modal) => void; showWallet: () => void; address?: string;
-  online?: boolean; activity: () => void; canAdmin: boolean; adminPage: boolean;
+  online?: boolean; page: ReturnType<typeof currentPage>; canAdmin: boolean;
 }) {
   const compactViewport = useSyncExternalStore(subscribeToSidebarViewport, sidebarViewportIsCompact)
   const [sidebarPreference, setSidebarPreference] = useState<boolean | null>(null)
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    document.title = page + ' · Confluxia'
+  }, [page])
   const collapsed = sidebarPreference ?? compactViewport
   const sidebarLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
   const mobileMenuLabel = mobileMenuOpen ? 'Close menu' : 'Open menu'
 
+  const PageIcon = { Pools: Layers3, Activity, Miners: Users, Admin: ShieldCheck }[page]
   return (
     <div className="app-shell" data-sidebar={collapsed ? 'collapsed' : 'expanded'} data-mobile-menu={mobileMenuOpen ? 'open' : 'closed'}>
       <aside className="sidebar" id="workspace-sidebar">
         <div className="sidebar-header">
-          <a className="brand" href="#pools" aria-label="Confluxia home">
+          <a className="brand" href="#/pools" aria-label="Confluxia home">
             <span className="brand-icon"><img src={logoUrl} width={34} height={34} alt="" /></span>
             <span className="brand-name">Confluxia</span>
           </a>
@@ -132,14 +143,17 @@ function AppShell({ children, open, showWallet, address, online, activity, canAd
             {mobileMenuOpen ? <X size={21} aria-hidden="true" /> : <Menu size={21} aria-hidden="true" />}
           </button>
         </div>
-        <nav className="sidebar-nav" id="workspace-nav" aria-label="Workspace">
+        <nav onClick={() => setMobileMenuOpen(false)} className="sidebar-nav" id="workspace-nav" aria-label="Workspace">
           <p className="nav-label">Workspace</p>
-          <a className={`nav-item${adminPage ? '' : ' current'}`} href="#pools" aria-current={adminPage ? undefined : 'page'} title={collapsed ? 'Pools' : undefined}><Layers3 size={18} /> <span>Pools</span></a>
-          <button type="button" className="nav-item" title={collapsed ? 'Activity' : undefined} onClick={activity}><Activity size={18} /> <span>Activity</span></button>
+          {(['Pools', 'Activity', 'Miners', 'Admin'] as const).map(label => {
+            if (label === 'Admin' && !canAdmin) return null
+            const Icon = { Pools: Layers3, Activity, Miners: Users, Admin: ShieldCheck }[label]
+            return <a key={label} className={`nav-item${page === label ? ' current' : ''}`}
+              href={'#/' + label.toLowerCase()} aria-current={page === label ? 'page' : undefined}
+              title={collapsed ? label : undefined}><Icon size={18} /><span>{label}</span></a>
+          })}
           <button type="button" className="nav-item" title={collapsed ? 'Contracts' : undefined} onClick={() => open('contracts')}><CodeXml size={18} /> <span>Contracts</span></button>
           <button type="button" className="nav-item" title={collapsed ? 'Guide' : undefined} onClick={() => open('guide')}><BookOpen size={18} /> <span>Guide</span></button>
-          {canAdmin && <a className={`nav-item${adminPage ? ' current' : ''}`} href={adminHash} aria-current={adminPage ? 'page' : undefined}
-            title={collapsed ? 'Admin' : undefined}><ShieldCheck size={18} /> <span>Admin</span></a>}
         </nav>
         <div className="sidebar-footer">
           <span className="network-mark"><Network size={17} /></span>
@@ -149,7 +163,7 @@ function AppShell({ children, open, showWallet, address, online, activity, canAd
 
       <div className="page">
         <header className="topbar" id="pools">
-          <div className="breadcrumb">{adminPage ? <><ShieldCheck size={17} /> Admin</> : <><Layers3 size={17} /> Privacy Pools</>}</div>
+          <div className="breadcrumb"><PageIcon size={17} /> {page === 'Pools' ? 'Privacy Pools' : page}</div>
           <div className="top-actions">
             <span className="network-badge"><span className={`status-dot ${online === true ? 'online' : online === false ? 'offline' : ''}`} /><span><span className="network-name">Bittensor </span>Testnet</span></span>
             <ThemeToggle />
@@ -171,7 +185,8 @@ export function App() {
   const switchChain = useSwitchChain()
   const write = useWriteContract()
   const queryClient = useQueryClient()
-  const adminRoute = useSyncExternalStore(subscribeToPage, isAdminRoute)
+  const route = useSyncExternalStore(subscribeToPage, currentPage)
+  const adminRoute = route === 'Admin'
   const [depositPool, setDepositPool] = useState(pools[1])
   const [tab, setTab] = useState<'Deposit' | 'Withdraw'>('Deposit')
   const [modal, setModal] = useState<Modal | null>(null)
@@ -186,7 +201,6 @@ export function App() {
   const [checking, setChecking] = useState<Hash>()
   const [activityFeedback, setActivityFeedback] = useState('')
   const operationLock = useRef(false)
-  const activityRef = useRef<HTMLElement>(null)
   const withdrawalNoteRef = useRef<HTMLTextAreaElement>(null)
   const withdrawalFormVersion = useRef(0)
   const pendingWithdrawals = useRef(new Map<Hash, number>())
@@ -216,9 +230,10 @@ export function App() {
   const adminOwner = ready && address && chainId === testnet.id && !owner.isError && owner.data &&
     isAddressEqual(address, owner.data) && !isAddressEqual(owner.data, zeroAddress) ? owner.data : undefined
   const adminPage = adminRoute && Boolean(adminOwner)
+  const page = adminRoute && !adminOwner ? 'Pools' : route
   const stats = useQuery({
     queryKey: ['pool-stats', pool.address],
-    enabled: ready && !adminPage,
+    enabled: ready && page === 'Pools',
     queryFn: async () => {
       const blockNumber = await client!.getBlockNumber({ cacheTime: 0 })
       const [deposits, balance] = await Promise.all([
@@ -458,10 +473,32 @@ export function App() {
   const adminFeedback = feedback?.action === 'Deposit' || feedback?.action === 'Withdraw' ? undefined : feedback
 
   return (
-    <AppShell open={setModal} address={address} showWallet={() => { connect.reset(); setModal('wallet') }} canAdmin={Boolean(adminOwner)} adminPage={adminPage}
-      online={network.isError ? false : network.data} activity={() => activityRef.current?.scrollIntoView({ behavior: 'smooth' })}>
+    <AppShell open={setModal} address={address} showWallet={() => { connect.reset(); setModal('wallet') }} canAdmin={Boolean(adminOwner)} page={page}
+      online={network.isError ? false : network.data}>
       <main className="page-content">
-        {adminRoute && adminOwner ? (
+        {page === 'Activity' ? <>
+          <h1 className="workspace-title">Activity</h1>
+          <PoolInsights />
+        <section className="panel activity-panel" aria-labelledby="activity-title">
+          <div className="panel-heading activity-heading">
+            <span className="section-icon"><Activity size={19} /></span>
+            <div><h2 id="activity-title">Your Activity</h2><p>Transactions submitted in this session</p></div>
+          </div>
+          {transactions.length > 0 ? (
+            <ul className="tx-list">
+              {transactions.map((tx) => <li key={tx.hash}>
+                <div><strong>{tx.action}</strong>{tx.amount && <small>{tx.amount}</small>}</div>
+                <div className="tx-hash"><code title={tx.hash}>{shortHex(tx.hash)}</code><CopyButton value={tx.hash} label="Copy transaction hash" /></div>
+                {tx.status === 'Submitted' ? <button className="text-button" title="Check transaction status" onClick={() => void checkTransaction(tx)} disabled={Boolean(checking)}>{checking === tx.hash ? 'Checking…' : 'Submitted · Check'}</button>
+                  : <span className={`tx-status ${tx.status.toLowerCase()}`}>{tx.status}</span>}
+              </li>)}
+            </ul>
+          ) : (
+            <div className="activity-empty"><Clock3 size={18} /><span>No transactions yet</span></div>
+          )}
+          {activityFeedback && <p className="feedback activity-feedback" role="status">{activityFeedback}</p>}
+        </section>
+        </> : page === 'Miners' ? <MinersPage /> : adminRoute && adminOwner ? (
           <AdminPage key={adminOwner} owner={adminOwner} feeBps={feeStatus.data?.rate} feeRules={feeRules.data} feeRateLabel={feeRateLabel}
             feeRulesError={feeRules.isError} feeStatusError={feeStatusError} pending={pendingFeeUpdate}
             treasury={feeInfo.data} treasuryError={feeInfo.isError} operation={operation}
@@ -591,26 +628,6 @@ export function App() {
         </div>
         </>}
 
-        <section ref={activityRef} className="activity-panel" aria-label="Protocol activity"><PoolInsights /></section>
-        <section className="panel activity-panel" aria-labelledby="activity-title">
-          <div className="panel-heading activity-heading">
-            <span className="section-icon"><Activity size={19} /></span>
-            <div><h2 id="activity-title">Your Activity</h2><p>Transactions submitted in this session</p></div>
-          </div>
-          {transactions.length > 0 ? (
-            <ul className="tx-list">
-              {transactions.map((tx) => <li key={tx.hash}>
-                <div><strong>{tx.action}</strong>{tx.amount && <small>{tx.amount}</small>}</div>
-                <div className="tx-hash"><code title={tx.hash}>{shortHex(tx.hash)}</code><CopyButton value={tx.hash} label="Copy transaction hash" /></div>
-                {tx.status === 'Submitted' ? <button className="text-button" title="Check transaction status" onClick={() => void checkTransaction(tx)} disabled={Boolean(checking)}>{checking === tx.hash ? 'Checking…' : 'Submitted · Check'}</button>
-                  : <span className={`tx-status ${tx.status.toLowerCase()}`}>{tx.status}</span>}
-              </li>)}
-            </ul>
-          ) : (
-            <div className="activity-empty"><Clock3 size={18} /><span>No transactions yet</span></div>
-          )}
-          {activityFeedback && <p className="feedback activity-feedback" role="status">{activityFeedback}</p>}
-        </section>
         <footer className="page-footer"><Radio size={14} /> Testnet transactions use test TAO.</footer>
       </main>
 
