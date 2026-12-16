@@ -13,21 +13,25 @@ Open `http://127.0.0.1:5173`. Vite prints the URL when it starts. This project i
 
 `yarn typecheck` checks the TypeScript. `yarn build` prepares the prover and writes the static application to `dist/`. `yarn preview` serves that build locally.
 
-The app uses the public Bittensor EVM Testnet HTTPS RPC by default. Set `VITE_BITTENSOR_TESTNET_RPC_URL` to use a different testnet RPC.
+The backend API supplies all shared data: pool balances and deposits, fees, treasury, admin roles, volume, activity and the commitments used for withdrawal proofs. See [src/api.ts](src/api.ts). In development Vite proxies `/api` to `http://127.0.0.1`. The app stops with an error if the backend indexes different contracts than `src/config/testnet.ts`.
+
+The RPC is used only for a connected wallet's own transactions: simulating them before signing and reading their receipts. It defaults to the public Bittensor EVM Testnet RPC. Set `VITE_BITTENSOR_TESTNET_RPC_URL` to use another one. `VITE_BITTENSOR_CHAIN_ID` and `VITE_BITTENSOR_NETUID` default to `945` and `727`. See [.env.example](.env.example).
+
+Backend data is finalized, so it trails a confirmed transaction by a few blocks. The app polls faster after a transaction until the backend has reached its block.
 
 ## Admin
 
-Connect the wallet returned by `owner()` on `ConfluxiaFeeManager` and select Bittensor EVM Testnet. The sidebar then shows **Admin**. The owner can schedule or cancel one withdrawal fee update, change the treasury address, and transfer or renounce ownership. The contract defines the fee limit and the notice period. Any funded wallet can apply a scheduled rate after the deadline or send accrued fees to the current treasury. Renouncing ownership cancels a pending update and permanently freezes the active rate and treasury address.
+Connect a wallet that holds `DEFAULT_ADMIN_ROLE` on `ConfluxiaRelayerManager` and select Bittensor EVM Testnet. The sidebar then shows **Admin**, where the admin can schedule or cancel one withdrawal fee update, change the treasury address, change the relayer exit delay and send accrued fees to the treasury. The contract sets the fee limit and notice period. Any funded wallet can apply a scheduled rate after its deadline or send accrued fees to the current treasury directly.
 
 ## Withdrawal notes and proofs
 
 Save the note before signing a deposit. Whoever holds the note can withdraw the deposit. The app keeps the note in memory and sends only the commitment on deposit. On withdrawal, it reconstructs the selected pool's Merkle path, generates the proof in a local Web Worker, and submits the proof and public inputs for a direct withdrawal. The signing wallet pays transaction gas, and the fee contract can deduct a protocol fee. The browser session's Activity list shows transaction hashes and receipt status. Closing or reloading the page clears that list.
-For V3, the browser requests every public commitment up to the current on-chain deposit count from `/api/v1/pools/{address}/deposits` in pages of 2,048. It verifies consecutive leaf indices and checks the reconstructed root against the contract before proving. The note and selected leaf index stay local. If deposits predate the indexed range, recover the missing public deposit events before generating proofs.
+The browser requests every public commitment up to the pool's finalized deposit count from `/api/v1/pools/{address}/deposits` in pages of 2,048. It verifies consecutive leaf indices and checks the reconstructed root against the pool's latest root before proving. The contract checks the root again on withdrawal. The note and selected leaf index stay local. If deposits predate the indexed range, recover the missing public deposit events before generating proofs.
 
 
-New deposits use the V3 pools in [the testnet config](src/config/testnet.ts). New notes include the pool address. Existing `confluxia-v1` notes resolve to their original V2 pool by denomination.
+Deposits use the pools in [the testnet config](src/config/testnet.ts). Notes include the pool address. Notes for retired pools are not accepted.
 
-When a fee update is pending, the Pools page shows the current and scheduled rates for V3 and the earliest time the update can be applied, in the visitor’s local time. For an increase, the notice links directly to the withdrawal form. The fee is determined when the withdrawal executes on-chain.
+Before a pending fee update reaches its execution time, the Pools page shows the current and scheduled rates for V3 and the earliest time the update can be applied, in the visitor’s local time. For an increase, the notice links directly to the withdrawal form. At the deadline the banner disappears. The new rate is marked pending activation until the fee manager transaction executes. The current rate always comes from withdrawalFeeBps().
 
 The dev and build scripts use the public Confluxia v1 proving files in `prover/confluxia-groth16-v1/`. The scripts verify them against the [frontend SHA-256 manifest](prover/SHA256SUMS), compile the verified circuit functions into the worker, and copy the proving files into `public/prover/`. To use another copy of the same files, set `CONFLUXIA_PROVER_DIR` to its directory. The circuit and key total approximately 34 MB and are fetched when a user withdraws. The prover uses WebAssembly and blob workers. If the static host enforces a Content Security Policy, configure its worker policies for this runtime.
 
@@ -43,5 +47,5 @@ Volume is the sum of successful gross deposits and withdrawals during the select
 
 - `#/pools` handles deposits and withdrawals.
 - `#/activity` shows finalized volume, pool transaction counts, network activity and transactions submitted in this session. Tap or focus a chart bar to inspect its interval.
-- `#/miners` shows public hotkeys and their 24-hour volume. The private wallet report uses the list_addresses challenge. Sign the exact displayed UTF-8 message with your sr25519 hotkey outside the browser and paste only the hex signature. Leaving this page clears the private report.
-- `#/admin` shows management controls only to the verified fee manager owner on chain 945. Other visitors see Pools.
+- `#/miners` covers both miner roles. **Relayers** lists staked operators with their status, alpha, capacity and fees. **Traffic makers** ranks public hotkeys by 24-hour volume. **My miner** shows a miner's own registration, stake, relay earnings, jobs and traffic after it signs a `miner_status` challenge. Sign the exact displayed UTF-8 message with your sr25519 hotkey outside the browser and paste only the hex signature. Leaving this page clears the private report.
+- `#/admin` shows management controls only to wallets with the relayer manager's admin role on chain 945. Other visitors see Pools.

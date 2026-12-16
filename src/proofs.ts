@@ -1,64 +1,25 @@
-import { parseEventLogs, isAddressEqual, isHex, size, toHex, zeroAddress, type Address, type Hex, type PublicClient } from 'viem'
-import { depositEvent, poolAbi, pools, type Pool } from './contracts'
+import { isHex, size, toHex, zeroAddress, type Address, type Hex } from 'viem'
+import { apiGet, findPool, readPools } from './api'
+import type { Pool } from './contracts'
 import { hashCommitment, hashNullifier, noteScalar } from './notes'
 import { loadCircom } from './crypto-runtime'
 
 type Leaf = { commitment: Hex; leafIndex: number }
-const unavailableMethod = /method not allowed|not available|not supported|method not found/i
 
-async function findDepositLeaves(client: PublicClient, pool: Pool, end: bigint, count: number): Promise<Leaf[]> {
-  // The local node prunes historical logs. V3 commitments are append-only and
-  // public. Fetch the entire prefix without identifying the user's leaf.
-  if (pools.some(entry => isAddressEqual(entry.address, pool.address))) {
-    const leaves: Leaf[] = []
-    while (leaves.length < count) {
-      const start = leaves.length
-      const limit = Math.min(2048, count - start)
-      const response = await fetch(`/api/v1/pools/${pool.address}/deposits?start=${start}&limit=${limit}`, {
-        cache: 'no-store', signal: AbortSignal.timeout(20000),
-      }).catch(() => null)
-      if (!response?.ok) throw new Error('Cannot load finalized deposits. Please retry shortly.')
-      const batch: Leaf[] = await response.json()
-      if (batch.length !== limit || batch.some((leaf, i) =>
-        leaf.leafIndex !== start + i || !isHex(leaf.commitment) || size(leaf.commitment) !== 32)) {
-        throw new Error('Deposit history is incomplete. Wait for finalization and indexing, then retry.')
-      }
-      leaves.push(...batch)
-    }
-    return leaves
-  }
-
-  try {
-    const logs = await client.getLogs({ address: pool.address, event: depositEvent, fromBlock: pool.start, toBlock: end, strict: true })
-    if (logs.length === count) return logs.map(({ args }) => args)
-  } catch (error) {
-    const message = String(error)
-    if (!unavailableMethod.test(message) && !/block range|exceed|too many|limit/i.test(message)) throw error
-  }
-
-  // The public testnet disables eth_getLogs. A historical nextIndex read lets us skip
-  // ranges without deposits and fetch receipts only from blocks that changed the tree.
+async function readDepositLeaves(pool: Pool, count: number): Promise<Leaf[]> {
+  // Commitments are append-only and public. Fetch the whole prefix so that the request
+  // does not identify the user's leaf.
   const leaves: Leaf[] = []
-  const readDeposits = async (start: bigint, finish: bigint, before: number, after: number) => {
-    if (before === after) return
-    if (start === finish) {
-      const receipts = await client.getBlockReceipts({ blockNumber: start }).catch(async (error) => {
-        if (!unavailableMethod.test(String(error))) throw error
-        const { transactions } = await client.getBlock({ blockNumber: start })
-        return Promise.all(transactions.map((hash) => client.getTransactionReceipt({ hash })))
-      })
-      const logs = receipts.flatMap(({ logs }) => logs.filter(({ address }) => isAddressEqual(address, pool.address)))
-      const deposits = parseEventLogs({ abi: [depositEvent], logs, strict: true })
-      if (deposits.length !== after - before) throw new Error('The RPC returned incomplete deposit receipts.')
-      leaves.push(...deposits.map(({ args }) => args))
-      return
+  while (leaves.length < count) {
+    const start = leaves.length
+    const limit = Math.min(2048, count - start)
+    const batch = await apiGet<Leaf[]>(`pools/${pool.address}/deposits?start=${start}&limit=${limit}`)
+    if (batch.length !== limit || batch.some((leaf, i) =>
+      leaf.leafIndex !== start + i || !isHex(leaf.commitment) || size(leaf.commitment) !== 32)) {
+      throw new Error('Deposit history is incomplete. Please retry shortly.')
     }
-    const mid = (start + finish) / 2n
-    const middle = await client.readContract({ address: pool.address, abi: poolAbi, functionName: 'nextIndex', blockNumber: mid })
-    await readDeposits(start, mid, before, middle)
-    await readDeposits(mid + 1n, finish, middle, after)
+    leaves.push(...batch)
   }
-  await readDeposits(pool.start, end, 0, count)
   return leaves
 }
 
@@ -115,27 +76,21 @@ function prove(witness: Witness) {
 }
 
 export async function prepareWithdrawal(
-  client: PublicClient, pool: Pool, preimage: Uint8Array, recipient: Address, progress: (label: string) => void,
+  pool: Pool, preimage: Uint8Array, recipient: Address, progress: (label: string) => void,
+  relayer: Address = zeroAddress, fee = 0n,
 ) {
   progress('Reading pool deposits…')
-  const blockNumber = await client.getBlockNumber({ cacheTime: 0 })
-  const call = { address: pool.address, abi: poolAbi, blockNumber } as const
-  const [commitment, nullifierHash, count, zero, levels, expectedRoot] = await Promise.all([
-    hashCommitment(preimage),
-    hashNullifier(preimage),
-    client.readContract({ ...call, functionName: 'nextIndex' }),
-    client.readContract({ ...call, functionName: 'ZERO_VALUE' }),
-    client.readContract({ ...call, functionName: 'levels' }),
-    client.readContract({ ...call, functionName: 'getLastRoot' }),
+  const [commitment, nullifierHash, state] = await Promise.all([
+    hashCommitment(preimage), hashNullifier(preimage), readPools(),
   ])
-  if (count === 0) throw new Error('This pool has no deposits yet.')
+  const details = findPool(state, pool)
+  if (!details) throw new Error('This pool is not available.')
+  const { deposits: count, levels, zero, root: expectedRoot } = details
+  if (count === 0) throw new Error('This pool has no finalized deposits yet. New deposits take about a minute to finalize.')
   if (levels !== 20) throw new Error('The pool tree does not match the withdrawal circuit.')
-  const logs = (await findDepositLeaves(client, pool, blockNumber, count)).sort((a, b) => a.leafIndex - b.leafIndex)
-  if (logs.length !== count || logs.some((leaf, index) => leaf.leafIndex !== index)) {
-    throw new Error('The RPC returned incomplete deposit history.')
-  }
+  const logs = await readDepositLeaves(pool, count)
   const index = logs.findIndex((leaf) => leaf.commitment.toLowerCase() === commitment)
-  if (index < 0) throw new Error('No confirmed deposit was found for this note.')
+  if (index < 0) throw new Error('No finalized deposit was found for this note. New deposits take about a minute to finalize.')
   const { root, pathElements, pathIndices } = await buildPath(logs.map((leaf) => BigInt(leaf.commitment)), index, zero, levels)
   if (root !== expectedRoot.toLowerCase()) throw new Error('The reconstructed Merkle root does not match the pool.')
 
@@ -144,8 +99,8 @@ export async function prepareWithdrawal(
     root: BigInt(root).toString(),
     nullifierHash: BigInt(nullifierHash).toString(),
     recipient: BigInt(recipient).toString(),
-    relayer: '0',
-    fee: '0',
+    relayer: BigInt(relayer).toString(),
+    fee: fee.toString(),
     refund: '0',
     nullifier: noteScalar(preimage.subarray(0, 31)),
     secret: noteScalar(preimage.subarray(31)),
@@ -153,7 +108,5 @@ export async function prepareWithdrawal(
     pathIndices,
   })
 
-  const known = await client.readContract({ address: pool.address, abi: poolAbi, functionName: 'isKnownRoot', args: [root] })
-  if (!known) throw new Error('The pool root expired during proving. Generate a new proof to retry.')
-  return [proof, root, nullifierHash, recipient, zeroAddress, 0n, 0n] as const
+  return [proof, root, nullifierHash, recipient, relayer, fee, 0n] as const
 }

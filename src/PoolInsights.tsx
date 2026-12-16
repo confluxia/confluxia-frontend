@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChartNoAxesColumn, Radio } from 'lucide-react'
+import { apiGet } from './api'
 import { formatTao, pools, shortHex } from './contracts'
 
 type Volume = { deposit_wei: string; withdrawal_wei: string; total_wei: string }
@@ -21,12 +22,6 @@ type Action = {
   events: { name: string | null; contract: string }[]
 }
 type Page = { items: Action[]; next_cursor: string | null }
-
-async function read<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch('/api/v1/' + path, { signal })
-  if (!response.ok) throw new Error('Backend unavailable')
-  return response.json()
-}
 
 const zero = { deposit_wei: '0', withdrawal_wei: '0', total_wei: '0' }
 const windows = ['1h', '24h', '7d', '30d', 'all']
@@ -69,7 +64,7 @@ function Charts({ series }: { series: Bucket[] }) {
 function VolumePanel() {
   const [period, setPeriod] = useState('24h')
   const query = useQuery({
-    queryKey: ['protocol-volume', period], queryFn: ({ signal }) => read<Report>('volume?period=' + period, signal),
+    queryKey: ['protocol-volume', period], queryFn: ({ signal }) => apiGet<Report>('volume?period=' + period, signal),
     refetchInterval: 30_000,
   })
   const report = query.data
@@ -122,7 +117,7 @@ function ActivityPanel() {
   const cursor = pages.at(-1)
   const query = useQuery({
     queryKey: ['protocol-activity', cursor],
-    queryFn: ({ signal }) => read<Page>('activity?limit=8' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),
+    queryFn: ({ signal }) => apiGet<Page>('activity?limit=8' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),
     refetchInterval: cursor ? false : 15_000,
   })
   const next = query.data?.next_cursor
