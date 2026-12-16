@@ -1,4 +1,4 @@
-import { defineChain, formatEther, parseAbi, parseEther } from 'viem'
+import { defineChain, formatEther, keccak256, parseAbi, parseEther, toBytes, zeroHash, type Hex } from 'viem'
 import { testnetDeployment } from './config/testnet'
 
 function envInteger(value: string | undefined, fallback: number, maximum: number) {
@@ -45,6 +45,17 @@ export const feeManagerAbi = parseAbi([
   'function executeWithdrawalFeeUpdate()',
   'function setFeeTreasury(address treasury)',
   'function claimProtocolFees()',
+  'function grantRole(bytes32 role, address account)',
+  'function revokeRole(bytes32 role, address account)',
+  'function scheduleDelegateUpdate(bytes32 newDelegate)',
+  'function cancelDelegateUpdate()',
+  'function executeDelegateUpdate()',
+  'function followDelegateSwap(bytes32 newDelegate)',
+  'function resolve(address operator, bytes32 evidence)',
+  'function releaseExpiredFreeze(address operator)',
+  'function syncCustody()',
+  'function sweepSurplus()',
+  'function startWindDown()',
   'error FeeAboveMaximum(uint16 feeBps)',
   'error FeeUnchanged()',
   'error FeeUpdateAlreadyScheduled()',
@@ -56,7 +67,78 @@ export const feeManagerAbi = parseAbi([
   'error InvalidTreasury()',
   'error NoFeesToClaim()',
   'error TreasuryTransferFailed()',
+  'error InvalidRoleAccount()',
+  'error LastAdmin()',
+  'error ConflictingRoles()',
+  'error InvalidDelegate()',
+  'error InvalidEvidence()',
+  'error InvalidPosition()',
+  'error UpdateAlreadyScheduled()',
+  'error NoScheduledUpdate()',
+  'error UpdateNotReady(uint64 executeAfter)',
+  'error UpdateExpired(uint64 expiredAt)',
+  'error CustodyLost()',
+  'error CustodyIntact()',
+  'error FreezeNotExpired(uint256 expiresAt)',
+  'error SharesOutstanding()',
+  'error StakingDisabled()',
+  'error NoSurplus()',
+  'error AlreadyWindingDown()',
+  'error NotSuccessor()',
+  'error InvalidStakeTransfer()',
 ])
+
+/** Explanations for the custom errors an admin can run into. */
+export const contractErrors: Record<string, string> = {
+  AccessControlUnauthorizedAccount: 'This wallet does not have the required role.',
+  InvalidRoleAccount: 'This address cannot hold a role.',
+  LastAdmin: 'The last admin cannot be removed.',
+  ConflictingRoles: 'One address cannot be both admin and freezer.',
+  InvalidDelegate: 'Choose a different delegate hotkey.',
+  UpdateAlreadyScheduled: 'A delegate change is already scheduled. Cancel it first.',
+  NoScheduledUpdate: 'No delegate change is scheduled.',
+  UpdateNotReady: 'The notice period has not passed yet.',
+  UpdateExpired: 'The scheduled change has expired. Cancel it and schedule a new one.',
+  CustodyLost: 'The relayers’ collateral is not held under that hotkey.',
+  FeeAboveMaximum: 'This fee is above the contract’s maximum.',
+  NoScheduledFeeUpdate: 'No fee change is scheduled.',
+  InvalidTimelock: 'The exit delay must be between 1 hour and 365 days.',
+  CustodyIntact: 'The collateral is still under the current delegate.',
+  InvalidEvidence: 'This case is no longer open with that evidence.',
+  InvalidPosition: 'This relayer has no frozen position.',
+  FreezeNotExpired: 'The freeze has not expired yet.',
+  SharesOutstanding: 'Relayers still have open positions.',
+  StakingDisabled: 'Staking is closed, or the subnet was replaced.',
+  NoSurplus: 'There is no surplus to send.',
+  AlreadyWindingDown: 'The wind-down has already started.',
+  NotSuccessor: 'Bittensor does not record this hotkey as the successor of the current delegate.',
+  InvalidStakeTransfer: 'Bittensor did not move the stake. Check that the hotkey exists.',
+  FeeUpdateAlreadyScheduled: 'A fee change is already scheduled. Cancel it first.',
+  FeeUpdateNotReady: 'The notice period has not passed yet.',
+  FeeUpdateExpired: 'The scheduled fee change has expired. Cancel it first.',
+  FeeUnchanged: 'This is already the current fee.',
+  InvalidTreasury: 'This address cannot be the treasury.',
+  NoFeesToClaim: 'There is nothing to send.',
+  TreasuryTransferFailed: 'The treasury did not accept the payment.',
+}
+
+export const adminRole = zeroHash
+export const freezerRole = keccak256(toBytes('FREEZER_ROLE'))
+
+/** Public key of an SS58 hotkey. Pass only hotkeys from the backend: the checksum is not verified here. */
+export function hotkeyBytes(hotkey: string): Hex {
+  const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+  let value = 0n
+  for (const character of hotkey) {
+    const digit = alphabet.indexOf(character)
+    if (digit < 0) throw new Error('Invalid hotkey.')
+    value = value * 58n + BigInt(digit)
+  }
+  // One network byte (42), 32 key bytes and two checksum bytes.
+  const bytes = value.toString(16).padStart(70, '0')
+  if (bytes.length !== 70 || !bytes.startsWith('2a')) throw new Error('Invalid hotkey.')
+  return `0x${bytes.slice(2, 66)}`
+}
 
 export const feeManager = { address: protocol.feeManager, abi: feeManagerAbi } as const
 

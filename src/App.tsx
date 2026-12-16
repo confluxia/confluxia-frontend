@@ -10,7 +10,7 @@ import {
 import { BaseError, ContractFunctionRevertedError, getAddress, isAddress, isAddressEqual, zeroAddress, type Hash } from 'viem'
 import { useConnect, useConnection, useConnectors, useDisconnect, usePublicClient, useSwitchChain, useWriteContract } from 'wagmi'
 import { apiGet, findPool, readManager, readPools, readStatus } from './api'
-import { feeManager, formatFeeBps, formatTao, poolAbi, pools, protocol, relayNetuid, shortHex, testnet } from './contracts'
+import { contractErrors, feeManager, formatFeeBps, formatTao, poolAbi, pools, protocol, relayNetuid, shortHex, testnet } from './contracts'
 import { createNote, hashCommitment, parseNote } from './notes'
 import { prepareWithdrawal } from './proofs'
 import { ThemeToggle } from './ThemeToggle'
@@ -53,7 +53,10 @@ function currentPage() {
 function errorMessage(error: unknown) {
   if (error instanceof BaseError) {
     const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError)
-    if (revert instanceof ContractFunctionRevertedError && revert.reason) return revert.reason
+    if (revert instanceof ContractFunctionRevertedError) {
+      const known = revert.data && contractErrors[revert.data.errorName]
+      if (known || revert.reason) return known ?? revert.reason!
+    }
     return error.shortMessage
   }
   return error instanceof Error ? error.message : 'The request could not be completed.'
@@ -270,6 +273,7 @@ export function App() {
     setExpectedBlock((block) => Math.max(block, Number(blockNumber)))
     void queryClient.invalidateQueries({ queryKey: ['pools'] })
     void queryClient.invalidateQueries({ queryKey: ['manager'] })
+    void queryClient.invalidateQueries({ queryKey: ['relayers'] })
   }
 
   async function run(action: Action, amount: string, send: () => Promise<Hash>, onSent?: (hash: Hash) => void) {
@@ -405,13 +409,13 @@ export function App() {
     if (!adminPage) return
     if (call.functionName === 'executeWithdrawalFeeUpdate' && !pendingFeeUpdate?.ready) return
 
-    const [argument] = call.args
+    const argument = call.functionName === 'grantRole' || call.functionName === 'revokeRole' ? call.args[1] : call.args[0]
     const detail = typeof argument === 'bigint' ? `${argument} seconds` : typeof argument === 'number' ? formatFeeBps(argument)
       : argument ? shortHex(argument) : ''
-    setOperation('Checking fee manager transaction…')
+    setOperation('Checking transaction…')
     await run(feeManagerActions[call.functionName], detail, async () => {
       const { request } = await client.simulateContract({ ...feeManager, ...call, account: address })
-      setOperation('Confirm fee manager transaction in wallet…')
+      setOperation('Confirm transaction in wallet…')
       return write.mutateAsync({ ...request, chainId: testnet.id })
     })
   }
@@ -482,7 +486,7 @@ export function App() {
           {activityFeedback && <p className="feedback activity-feedback" role="status">{activityFeedback}</p>}
         </section>
         </> : page === 'Miners' ? <MinersPage /> : adminRoute && adminOwner ? (
-          <AdminPage key={adminOwner} manager={manager.data} unavailable={feeStatusError} feeRateLabel={feeRateLabel} operation={operation}
+          <AdminPage key={adminOwner} owner={adminOwner} manager={manager.data} unavailable={feeStatusError} feeRateLabel={feeRateLabel} operation={operation}
             feedback={adminFeedback} update={updateProtocol} claim={claimFees} />
         ) : <>
         {currentFee?.pending && <ScheduledFeeBanner rate={currentFee.rate} pending={currentFee.pending}
@@ -648,7 +652,7 @@ export function App() {
       {modal === 'contracts' && <Dialog title="Testnet Contracts" close={close}>
         <p>Bittensor EVM Testnet · Chain {testnet.id}</p>
         <div className="contract-registry">
-          {[...pools.map((entry) => [`${entry.amount} TAO pool`, entry.address]), ['Groth16 verifier', protocol.verifier], ['MiMC hasher', protocol.hasher], ['Confluxia Fee Manager', protocol.feeManager]].map(([label, contract]) => (
+          {[...pools.map((entry) => [`${entry.amount} TAO pool`, entry.address]), ['Groth16 verifier', protocol.verifier], ['MiMC hasher', protocol.hasher], ['Confluxia Fee Manager', protocol.feeManager], ['Upgrade timelock', protocol.timelock]].map(([label, contract]) => (
             <div className="contract-row" key={contract}><div><strong>{label}</strong><code>{contract}</code></div><CopyButton value={contract} label={`Copy ${label} address`} /></div>
           ))}
         </div>

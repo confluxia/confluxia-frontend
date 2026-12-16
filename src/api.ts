@@ -51,13 +51,25 @@ type ManagerRow = {
   withdrawal_fee_bps: number; max_withdrawal_fee_bps: number; withdrawal_fee_delay: number; exit_delay: number
   pending_fee: { fee_bps: number; execute_after: number; expires_at: number } | null
   pending_exit_delay: { delay: number; effective_at: number } | null
+  netuid: number; freezers: Address[]; delegate: string | null; max_freeze: number
+  custody_rao: string | null; recorded_custody_rao: string; custody_lost: boolean; settlement_unit: number; total_shares: string; surplus_wei: string
+  pending_delegate: { delegate: string; execute_after: number; expires_at: number } | null
+  /** Null if the deployed contract predates winding down and following hotkey swaps. */
+  winding_down?: boolean | null
+  /** True once another subnet uses the netuid. Null if unknown. */
+  subnet_replaced?: boolean | null
 }
 
 export async function readManager(signal?: AbortSignal) {
   const row = await apiGet<ManagerRow>('manager', signal)
   // The contract compares deadlines with the block timestamp, not the visitor's clock.
   const now = Date.parse(row.block_time) / 1000
-  const { pending_fee: fee, pending_exit_delay: delay } = row
+  const { pending_fee: fee, pending_exit_delay: delay, pending_delegate: delegate } = row
+  const surplus = BigInt(row.surplus_wei)
+  const schedule = (update: { execute_after: number; expires_at: number }) => ({
+    executeAfter: update.execute_after, expired: now >= update.expires_at,
+    ready: now >= update.execute_after && now < update.expires_at,
+  })
   return {
     blockNumber: row.block_number,
     admins: row.admins.map((address) => getAddress(address)),
@@ -68,10 +80,15 @@ export async function readManager(signal?: AbortSignal) {
     feeDelay: row.withdrawal_fee_delay,
     exitDelay: row.exit_delay,
     pendingExitDelay: delay && delay.effective_at > now ? { delay: delay.delay, effectiveAt: delay.effective_at } : null,
-    pending: fee && {
-      rate: fee.fee_bps, executeAfter: fee.execute_after,
-      ready: now >= fee.execute_after && now < fee.expires_at, expired: now >= fee.expires_at,
-    },
+    pending: fee && { rate: fee.fee_bps, ...schedule(fee) },
+    now, netuid: row.netuid,
+    freezers: row.freezers.map((address) => getAddress(address)),
+    delegate: row.delegate, pendingDelegate: delegate && { delegate: delegate.delegate, ...schedule(delegate) },
+    custody: row.custody_rao, custodyLost: row.custody_lost, totalShares: BigInt(row.total_shares),
+    recordedCustody: row.recorded_custody_rao,
+    // Only whole rao can be sent.
+    surplus: surplus - surplus % BigInt(row.settlement_unit),
+    maxFreeze: row.max_freeze, windingDown: row.winding_down ?? null, subnetReplaced: row.subnet_replaced ?? false,
   }
 }
 

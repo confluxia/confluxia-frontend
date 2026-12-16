@@ -42,6 +42,10 @@ function Metrics({ rows }: { rows: [string, string][] }) {
 function ReportView({ report }: { report: Report }) {
   const { neuron, operators, earnings, traffic, reward_24h: reward, recent_jobs: jobs } = report
   const volume = new Map(traffic.addresses.map((row) => [row.evm_address, row.windows['24h'].total_wei]))
+  const credited = operators.flatMap(({ evm_address, position }) => {
+    const amount = BigInt(position?.claimable_tao_wei ?? '0')
+    return amount > 0n ? [{ evm_address, amount }] : []
+  })
   return <>
     <p className="index-note">{neuron
       ? <>Registered on SN{report.netuid} as UID {neuron.uid} · Emission {alpha(neuron.emission_rao)} alpha per tempo</>
@@ -81,6 +85,9 @@ function ReportView({ report }: { report: Report }) {
           </tr>
         })}</tbody>
       </table></div>}
+    {credited.map(({ evm_address, amount }) => <p className="index-note" key={evm_address}>
+      <code title={evm_address}>{shortHex(evm_address)}</code> has a claim on {formatTao(amount)} TAO held by the contract.
+      Only <code>redeemTao</code> pays it, once the subnet’s alpha was converted to TAO. Leaving with <code>exit</code> gives it up.</p>)}
     <h3 className="report-title">Recent relay jobs</h3>
     {jobs.length === 0 ? <p className="index-note">No relay jobs yet. Run <code>confluxia relay --loop</code> after staking.</p>
       : <div className="table-scroll"><table className="pool-stats">

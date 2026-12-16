@@ -4,20 +4,22 @@ export const testnetDeployment = {
   chainId: 945,
   rpcUrl: 'https://test.chain.opentensor.ai',
   pools: [
-    { amount: '0.1', address: '0x9501baBF24d4c0e19DFCE99ebA08E97849801cd1' },
-    { amount: '1', address: '0x9Be14778CCe7F8724F00e4614e8E9bc40c2dDB77' },
-    { amount: '10', address: '0x5A6Ef258eC538E034884E8C958A276505d3d87B9' },
-    { amount: '100', address: '0x63F197E70d9DEa6ddfDfbd005474E0be66E5C9Be' },
-    { amount: '1000', address: '0xCEFA3F5273F40ce58DF8ED5c7250eCe5EBe2f434' },
+    { amount: '0.1', address: '0xA633249B25c1900f6bbD8A3226De97D5E87C3f9C' },
+    { amount: '1', address: '0xD1B87D78700aD562921FfE11b84C4c24539AebBD' },
+    { amount: '10', address: '0xC555D965eE0eE6e7A2cf09aCF070a0C9a7F74bbD' },
+    { amount: '100', address: '0xbC16C380Eba8C054F37e12A37D039E6c6A1f41F1' },
+    { amount: '1000', address: '0x59F9E2C91FDB976d2019ec727E686a78B6fa2Be2' },
   ],
   protocol: {
-    feeManager: '0xbD723D7CFa606375819723d8F74DA359B0d58Abf',
-    hasher: '0x9c2ca093418073D85ef130f27A46179Bc84C9294',
-    verifier: '0x9914C2a2f9d4Bd9849EEA43E0988f489b90dC8F2',
+    feeManager: '0x65EdaFF20C2d253Ff229B0d10efeD72d0b7EB1FC',
+    /** Owns upgrades of the fee manager, which is a proxy. */
+    timelock: '0x9A415a15a2c9DB86B038b63EbA26a2E07d4Dd372',
+    hasher: '0x25363b90bd7544f58910C8A3C889D6889A233Db0',
+    verifier: '0xD29498356B506CdBDa1f32212B68FD586b186058',
   },
 } as const satisfies {
   chainId: number
   rpcUrl: string
   pools: readonly { amount: string; address: Address }[]
-  protocol: Record<'feeManager' | 'hasher' | 'verifier', Address>
+  protocol: Record<'feeManager' | 'timelock' | 'hasher' | 'verifier', Address>
 }

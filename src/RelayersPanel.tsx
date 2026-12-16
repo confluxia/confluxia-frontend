@@ -6,6 +6,8 @@ import { formatTao, pools, shortHex } from './contracts'
 
 export type Position = {
   operator: string; alpha_rao: string; capacity_wei: string; unlock_at: number | null; frozen: boolean
+  /** Missing until the backend is updated. */
+  claimable_tao_wei?: string
 }
 type Relayer = Position & { relays_24h: number; fees_wei_24h: string; online: boolean }
 type Relayers = { netuid: number; items: Relayer[] }

@@ -21,7 +21,7 @@ Backend data is finalized, so it trails a confirmed transaction by a few blocks.
 
 ## Admin
 
-Connect a wallet that holds `DEFAULT_ADMIN_ROLE` on `ConfluxiaRelayerManager` and select Bittensor EVM Testnet. The sidebar then shows **Admin**, where the admin can schedule or cancel one withdrawal fee update, change the treasury address, change the relayer exit delay and send accrued fees to the treasury. The contract sets the fee limit and notice period. Any funded wallet can apply a scheduled rate after its deadline or send accrued fees to the current treasury directly.
+Connect a wallet that holds `DEFAULT_ADMIN_ROLE` on `ConfluxiaRelayerManager` and select Bittensor EVM Testnet. The sidebar then shows **Admin**, which covers every admin function of the contract: withdrawal fee, treasury, relayer exit delay, admin and freezer roles, delegate hotkey, recorded emissions, frozen relayers and surplus TAO. Following a hotkey swap at once, recording emissions and winding down staking appear only if the deployed contract supports them. Contract upgrades are not part of this page. They go through the timelock with the contracts project's `upgrade` scripts. `feeManager` in `src/config/testnet.ts` must be the manager's proxy address, which stays the same after an upgrade. Freezing needs the separate freezer role, which an admin cannot hold. The contract sets the fee limit and notice period. Any funded wallet can apply a scheduled rate after its deadline or send accrued fees to the current treasury directly.
 
 ## Withdrawal notes and proofs
 

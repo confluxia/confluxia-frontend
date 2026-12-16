@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { Percent, ShieldCheck, Wallet } from 'lucide-react'
-import { getAddress, isAddress, isAddressEqual, zeroAddress, type Address } from 'viem'
+import { getAddress, isAddress, isAddressEqual, zeroAddress, type Address, type Hex } from 'viem'
 import type { Manager } from './api'
 import { formatFeeBps, formatTao, protocol } from './contracts'
 import { FeeUpdateNotice } from './FeeUpdateNotice'
+import { DelegateSection, FrozenSection, RolesSection, SurplusSection, WindDownSection } from './AdminRelayerSections'
 
 export const feeManagerActions = {
   setExitDelay: 'Exit delay update',
@@ -11,15 +12,32 @@ export const feeManagerActions = {
   cancelWithdrawalFeeUpdate: 'Fee update cancellation',
   executeWithdrawalFeeUpdate: 'Fee update execution',
   setFeeTreasury: 'Treasury update',
+  grantRole: 'Role grant',
+  revokeRole: 'Role removal',
+  scheduleDelegateUpdate: 'Delegate scheduling',
+  cancelDelegateUpdate: 'Delegate change cancellation',
+  executeDelegateUpdate: 'Delegate change',
+  followDelegateSwap: 'Hotkey swap follow-up',
+  resolve: 'Freeze resolution',
+  releaseExpiredFreeze: 'Freeze release',
+  syncCustody: 'Collateral record update',
+  sweepSurplus: 'Surplus transfer',
+  startWindDown: 'Staking wind-down',
 } as const
 
 export type FeeManagerCall =
   | { functionName: 'setExitDelay'; args: [bigint] }
   | { functionName: 'scheduleWithdrawalFeeUpdate'; args: [number] }
   | { functionName: 'setFeeTreasury'; args: [Address] }
-  | { functionName: 'cancelWithdrawalFeeUpdate' | 'executeWithdrawalFeeUpdate'; args: [] }
+  | { functionName: 'grantRole' | 'revokeRole'; args: [Hex, Address] }
+  | { functionName: 'scheduleDelegateUpdate' | 'followDelegateSwap'; args: [Hex] }
+  | { functionName: 'resolve'; args: [Address, Hex] }
+  | { functionName: 'releaseExpiredFreeze'; args: [Address] }
+  | { functionName: 'cancelWithdrawalFeeUpdate' | 'executeWithdrawalFeeUpdate' | 'cancelDelegateUpdate'
+      | 'executeDelegateUpdate' | 'syncCustody' | 'sweepSurplus' | 'startWindDown'; args: [] }
 
 type AdminPageProps = {
+  owner: Address
   manager?: Manager
   unavailable: boolean
   feeRateLabel: string
@@ -34,7 +52,7 @@ function readAddress(value: string) {
   return isAddress(address) && !isAddressEqual(address, zeroAddress) ? getAddress(address) : undefined
 }
 
-export function AdminPage({ manager, unavailable, feeRateLabel, operation, feedback, update, claim }: AdminPageProps) {
+export function AdminPage({ owner, manager, unavailable, feeRateLabel, operation, feedback, update, claim }: AdminPageProps) {
   const [newFee, setNewFee] = useState('')
   const [newTreasury, setNewTreasury] = useState('')
   const [validation, setValidation] = useState<{ field: 'fee' | 'treasury'; message: string }>()
@@ -75,7 +93,7 @@ export function AdminPage({ manager, unavailable, feeRateLabel, operation, feedb
       <section className="panel admin-heading" aria-labelledby="admin-title">
         <div className="panel-heading">
           <span className="section-icon"><ShieldCheck size={21} aria-hidden="true" /></span>
-          <div><h1 id="admin-title">Admin</h1><p>Manage Confluxia’s shared fee contract on Bittensor Testnet.</p></div>
+          <div><h1 id="admin-title">Admin</h1><p>Manage Confluxia’s fees, roles and relayer staking on Bittensor Testnet.</p></div>
         </div>
         <div className="admin-address"><span>Fee manager</span><code>{protocol.feeManager}</code></div>
       </section>
@@ -141,10 +159,24 @@ export function AdminPage({ manager, unavailable, feeRateLabel, operation, feedb
               <label htmlFor="exit-delay">Delay in seconds (1 hour to 365 days)</label>
               <input id="exit-delay" name="seconds" type="number" min="3600" max="31536000" required
                 disabled={busy} defaultValue={exitDelay} />
-              <button className="secondary-button" disabled={busy}>Update exit delay</button>
+              <small>A longer delay applies after one day. A shorter one applies at once. Either replaces a pending increase.</small>
+              <div className="admin-buttons">
+                <button className="secondary-button" disabled={busy}>Update exit delay</button>
+                {pendingExitDelay && <button type="button" className="secondary-button" disabled={busy}
+                  onClick={() => void update({ functionName: 'setExitDelay', args: [BigInt(exitDelay)] })}>Cancel increase</button>}
+              </div>
             </form>
           </section>
         )}
+        {manager && <>
+          <RolesSection owner={owner} manager={manager} busy={busy} update={update} />
+          {manager.netuid > 0 && <>
+            <DelegateSection manager={manager} busy={busy} update={update} />
+            <FrozenSection manager={manager} busy={busy} update={update} />
+          </>}
+          <SurplusSection manager={manager} busy={busy} update={update} />
+          {manager.netuid > 0 && manager.windingDown !== null && <WindDownSection manager={manager} busy={busy} update={update} />}
+        </>}
       </div>
     </>
   )
