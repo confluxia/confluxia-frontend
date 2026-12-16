@@ -6,3 +6,4 @@ dist/
 public/prover/
 .env.local
 *.tsbuildinfo
+.env
