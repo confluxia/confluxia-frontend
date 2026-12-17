@@ -128,7 +128,7 @@ export function DelegateSection({ manager, busy, update }: SectionProps) {
         <option value="">{subnet.isError ? 'Subnet data unavailable' : subnet.isPending ? 'Loading hotkeys…' : choices.length ? 'Select a registered hotkey' : 'No other registered hotkey'}</option>
         {choices.map((neuron) => <option key={neuron.uid} value={neuron.hotkey!}>UID {neuron.uid} · {neuron.hotkey}</option>)}
       </select>
-      <small>{canFollow ? 'Applies at once and cancels any scheduled change. The contract accepts only the hotkey that now holds the collateral.'
+      <small>{canFollow ? 'Applies at once. A change scheduled to another hotkey stays scheduled. The contract accepts only the hotkey that now holds the collateral.'
         : staked ? 'Can be applied after one day. Applying it moves all relayer collateral to the new hotkey.'
         : 'Can be applied after one day. Nobody has staked yet, so check the hotkey carefully.'}</small>
       <button type="submit" className="primary-button" disabled={busy || !hotkey}>{canFollow ? 'Follow hotkey swap' : 'Schedule delegate change'}</button>

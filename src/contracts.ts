@@ -111,7 +111,7 @@ export const contractErrors: Record<string, string> = {
   StakingDisabled: 'Staking is closed, or the subnet was replaced.',
   NoSurplus: 'There is no surplus to send.',
   AlreadyWindingDown: 'The wind-down has already started.',
-  NotSuccessor: 'Bittensor does not record this hotkey as the successor of the current delegate.',
+  NotSuccessor: 'Bittensor does not record this hotkey as the successor of the current delegate. Only an admin can follow the swap.',
   InvalidStakeTransfer: 'Bittensor did not move the stake. Check that the hotkey exists.',
   FeeUpdateAlreadyScheduled: 'A fee change is already scheduled. Cancel it first.',
   FeeUpdateNotReady: 'The notice period has not passed yet.',
