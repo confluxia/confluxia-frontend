@@ -4,7 +4,8 @@ export const testnetDeployment = {
   chainId: 945,
   rpcUrl: 'https://test.chain.opentensor.ai',
   pools: [
-    { amount: '0.1', address: '0xA633249B25c1900f6bbD8A3226De97D5E87C3f9C' },
+    // Retired: no new deposits. Notes in it can still be withdrawn.
+    { amount: '0.1', address: '0xA633249B25c1900f6bbD8A3226De97D5E87C3f9C', retired: true },
     { amount: '1', address: '0xD1B87D78700aD562921FfE11b84C4c24539AebBD' },
     { amount: '10', address: '0xC555D965eE0eE6e7A2cf09aCF070a0C9a7F74bbD' },
     { amount: '100', address: '0xbC16C380Eba8C054F37e12A37D039E6c6A1f41F1' },
@@ -20,6 +21,6 @@ export const testnetDeployment = {
 } as const satisfies {
   chainId: number
   rpcUrl: string
-  pools: readonly { amount: string; address: Address }[]
+  pools: readonly { amount: string; address: Address; retired?: true }[]
   protocol: Record<'feeManager' | 'timelock' | 'hasher' | 'verifier', Address>
 }

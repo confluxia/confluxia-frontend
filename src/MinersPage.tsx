@@ -1,10 +1,12 @@
 import { useState } from 'react'
+import type { Address } from 'viem'
 import { useQuery } from '@tanstack/react-query'
 import { Trophy } from 'lucide-react'
 import { apiGet } from './api'
 import { formatTao } from './contracts'
 import { MinerReport } from './MinerReport'
 import { RelayersPanel } from './RelayersPanel'
+import { useRelayInfo } from './relayInfo'
 
 type Board = { items: { hotkey: string; volume_wei: string }[] }
 
@@ -43,11 +45,13 @@ function Leaderboard() {
   </section>
 }
 
-export function MinersPage() {
+export function MinersPage({ address, connect }: { address?: Address; connect: () => void }) {
+  // The relayers panel and the relayer parts of the report only show while relaying is available.
+  const relaying = useRelayInfo().data?.enabled === true
   return <>
     <h1 className="workspace-title">Miners</h1>
-    <RelayersPanel />
+    {relaying && <RelayersPanel />}
     <Leaderboard />
-    <MinerReport />
+    <MinerReport relaying={relaying} address={address} connect={connect} />
   </>
 }

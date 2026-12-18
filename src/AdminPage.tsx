@@ -4,6 +4,9 @@ import { getAddress, isAddress, isAddressEqual, zeroAddress, type Address, type 
 import type { Manager } from './api'
 import { formatFeeBps, formatTao, protocol } from './contracts'
 import { FeeUpdateNotice } from './FeeUpdateNotice'
+import { AdminRelaying } from './AdminRelaying'
+import { AdminRewards } from './AdminRewards'
+import { AdminValidators } from './AdminValidators'
 import { DelegateSection, FrozenSection, RolesSection, SurplusSection, WindDownSection } from './AdminRelayerSections'
 
 export const feeManagerActions = {
@@ -36,6 +39,15 @@ export type FeeManagerCall =
   | { functionName: 'cancelWithdrawalFeeUpdate' | 'executeWithdrawalFeeUpdate' | 'cancelDelegateUpdate'
       | 'executeDelegateUpdate' | 'syncCustody' | 'sweepSurplus' | 'startWindDown'; args: [] }
 
+const tabs = [
+  { id: 'fees', label: 'Fees & treasury' },
+  { id: 'rewards', label: 'Rewards & miners' },
+  { id: 'staking', label: 'Relayer staking' },
+  { id: 'access', label: 'Access' },
+] as const
+type Tab = typeof tabs[number]['id']
+const tabKey = 'confluxia.admin.tab'
+
 type AdminPageProps = {
   owner: Address
   manager?: Manager
@@ -53,6 +65,11 @@ function readAddress(value: string) {
 }
 
 export function AdminPage({ owner, manager, unavailable, feeRateLabel, operation, feedback, update, claim }: AdminPageProps) {
+  const [tab, setTab] = useState<Tab>(() => {
+    const saved = sessionStorage.getItem(tabKey)
+    return tabs.find(({ id }) => id === saved)?.id ?? 'fees'
+  })
+  function chooseTab(next: Tab) { setTab(next); sessionStorage.setItem(tabKey, next) }
   const [newFee, setNewFee] = useState('')
   const [newTreasury, setNewTreasury] = useState('')
   const [validation, setValidation] = useState<{ field: 'fee' | 'treasury'; message: string }>()
@@ -101,7 +118,11 @@ export function AdminPage({ owner, manager, unavailable, feeRateLabel, operation
       {(operation || feedback) && <p className={`admin-feedback ${feedback?.error && !operation ? 'error' : ''}`}
         role={feedback?.error && !operation ? 'alert' : 'status'}>{operation || feedback?.text}</p>}
 
-      <div className="admin-grid">
+      <div className="admin-tabs segmented" role="group" aria-label="Admin categories">
+        {tabs.map(({ id, label }) => <button key={id} type="button" aria-pressed={tab === id} onClick={() => chooseTab(id)}>{label}</button>)}
+      </div>
+
+      {tab === 'fees' && <div className="admin-grid">
         <section className="panel admin-card" aria-labelledby="admin-fee-title">
           <div className="panel-heading">
             <span className="section-icon"><Percent size={19} aria-hidden="true" /></span>
@@ -142,7 +163,16 @@ export function AdminPage({ owner, manager, unavailable, feeRateLabel, operation
             <button type="button" className="secondary-button" disabled={busy || !manager?.accrued} onClick={() => void claim()}>Send to treasury</button>
           </div>
         </section>
+        {manager && <SurplusSection manager={manager} busy={busy} update={update} />}
+      </div>}
 
+      {tab === 'rewards' && <div className="admin-grid">
+        <AdminRewards owner={owner} />
+        <AdminRelaying owner={owner} />
+        <AdminValidators owner={owner} />
+      </div>}
+
+      {tab === 'staking' && <div className="admin-grid">
         {exitDelay !== undefined && (
           <section className="panel admin-card">
             <div className="panel-heading">
@@ -168,16 +198,17 @@ export function AdminPage({ owner, manager, unavailable, feeRateLabel, operation
             </form>
           </section>
         )}
-        {manager && <>
-          <RolesSection owner={owner} manager={manager} busy={busy} update={update} />
-          {manager.netuid > 0 && <>
-            <DelegateSection manager={manager} busy={busy} update={update} />
-            <FrozenSection manager={manager} busy={busy} update={update} />
-          </>}
-          <SurplusSection manager={manager} busy={busy} update={update} />
-          {manager.netuid > 0 && manager.windingDown !== null && <WindDownSection manager={manager} busy={busy} update={update} />}
+        {manager && manager.netuid > 0 && <>
+          <DelegateSection manager={manager} busy={busy} update={update} />
+          <FrozenSection manager={manager} busy={busy} update={update} />
+          {manager.windingDown !== null && <WindDownSection manager={manager} busy={busy} update={update} />}
         </>}
-      </div>
+      </div>}
+
+      {tab === 'access' && <div className="admin-grid">
+        {manager ? <RolesSection owner={owner} manager={manager} busy={busy} update={update} />
+          : <p className="index-note">{unavailable ? 'Roles unavailable.' : 'Loading roles…'}</p>}
+      </div>}
     </>
   )
 }

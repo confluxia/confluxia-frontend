@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ChartNoAxesColumn, Radio } from 'lucide-react'
 import { apiGet } from './api'
-import { formatTao, pools, shortHex } from './contracts'
+import { allPools, formatTao, pools, shortHex } from './contracts'
 
 type Volume = { deposit_wei: string; withdrawal_wei: string; total_wei: string }
 type Block = { block_number: number; block_time: string }
@@ -107,7 +107,7 @@ function VolumePanel() {
 
 function actionLabel(item: Action) {
   const event = item.events.find(e => e.name === 'Deposit' || e.name === 'Withdrawal')
-  const pool = pools.find(p => p.address.toLowerCase() === (event?.contract ?? item.destination))
+  const pool = allPools.find(p => p.address.toLowerCase() === (event?.contract ?? item.destination))
   const label = event?.name || item.method || item.events[0]?.name || 'Contract call'
   return label + (pool ? ' · ' + pool.amount + ' TAO' : '')
 }

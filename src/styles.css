@@ -333,6 +333,8 @@ code { font-family: ui-monospace, 'Cascadia Code', monospace; font-size: .82rem;
 .admin-heading h1 { font-size: 2rem; line-height: 1.1; font-weight: 700; letter-spacing: -.045em; }
 .admin-heading .admin-address { margin: 0; }
 .admin-grid { @apply grid grid-cols-2 items-start; gap: 16px; margin-top: 16px; }
+.admin-tabs { margin-top: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 860px) { .admin-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .admin-card { padding: 21px; }
 .admin-address, .admin-value {
   min-width: 0;

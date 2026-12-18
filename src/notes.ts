@@ -1,5 +1,5 @@
 import { bytesToHex, hexToBytes, toHex, type Hex } from 'viem'
-import { pools, testnet, type Pool } from './contracts'
+import { allPools, testnet, type Pool } from './contracts'
 import { loadCircom } from './crypto-runtime'
 
 const prefix = `confluxia-v2:${testnet.id}:`
@@ -17,7 +17,7 @@ export function parseNote(value: string) {
   if (!parts || Number(parts[1]) !== testnet.id) {
     throw new Error('Enter a Confluxia withdrawal note for Bittensor Testnet.')
   }
-  const pool = pools.find(({ address }) => address.toLowerCase() === parts[2].toLowerCase())
+  const pool = allPools.find(({ address }) => address.toLowerCase() === parts[2].toLowerCase())
   if (!pool) throw new Error('This note belongs to a retired or unknown pool.')
   return { pool, preimage: hexToBytes(parts[3] as Hex) }
 }

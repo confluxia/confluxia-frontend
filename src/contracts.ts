@@ -26,8 +26,11 @@ function poolWithValue(pool: (typeof testnetDeployment.pools)[number]) {
   return { ...pool, value: parseEther(pool.amount) }
 }
 
-export const pools = testnetDeployment.pools.map(poolWithValue)
+/** Every deployed pool, including retired ones. Use it to read old notes and label old activity. */
+export const allPools = testnetDeployment.pools.map(poolWithValue)
 export type Pool = ReturnType<typeof poolWithValue>
+/** The pools that accept deposits. */
+export const pools = allPools.filter((pool) => !('retired' in pool && pool.retired))
 
 export const protocol = testnetDeployment.protocol
 

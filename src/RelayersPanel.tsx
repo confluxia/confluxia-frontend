@@ -41,8 +41,9 @@ export function RelayersPanel() {
   const relays = useQuery({
     queryKey: ['relay-totals'], refetchInterval: 30_000,
     queryFn: async ({ signal }) => {
-      const { enabled } = await apiGet<{ enabled: boolean }>('relay', signal)
-      return { enabled, totals: enabled ? await apiGet<Totals>('relay/totals', signal) : null }
+      const { enabled, configured, open } = await apiGet<{ enabled: boolean; configured?: boolean; open?: boolean }>('relay', signal)
+      return { enabled, switchedOff: configured === true && open === false,
+        totals: configured ? await apiGet<Totals>('relay/totals', signal) : null }
     },
   })
   const items = relayers.data?.items
@@ -64,7 +65,8 @@ export function RelayersPanel() {
     </div>
     <div className="volume-metrics">{metrics.map(([label, value]) =>
       <div key={label}><span>{label}</span><strong>{value ?? '—'}</strong></div>)}</div>
-    {relays.data?.enabled === false && <p className="index-note" role="status">Relaying is not enabled yet. Miners can already stake.</p>}
+    {relays.data?.switchedOff && <p className="index-note" role="status">Relaying is switched off by the admin. No new relays are assigned.</p>}
+    {relays.data?.enabled === false && !relays.data.switchedOff && <p className="index-note" role="status">Relaying is not enabled yet. Miners can already stake.</p>}
     {unpriced && <p className="index-note" role="status">Relay capacity is zero until the subnet's alpha has both a spot and a moving price.</p>}
     {relayers.isError && <p className="index-note" role="status">Could not load relayers. <button className="text-button" onClick={() => relayers.refetch()}>Retry</button></p>}
     {relayers.isPending && <p className="activity-empty">Loading relayers…</p>}

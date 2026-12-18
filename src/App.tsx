@@ -1,4 +1,5 @@
 import { MinersPage } from './MinersPage'
+import { SignPage } from './SignPage'
 import { PoolInsights } from './PoolInsights'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -10,7 +11,7 @@ import {
 import { BaseError, ContractFunctionRevertedError, getAddress, isAddress, isAddressEqual, zeroAddress, type Hash } from 'viem'
 import { useConnect, useConnection, useConnectors, useDisconnect, usePublicClient, useSwitchChain, useWriteContract } from 'wagmi'
 import { apiGet, findPool, readManager, readPools, readStatus } from './api'
-import { contractErrors, feeManager, formatFeeBps, formatTao, poolAbi, pools, protocol, relayNetuid, shortHex, testnet } from './contracts'
+import { allPools, contractErrors, feeManager, formatFeeBps, formatTao, poolAbi, pools, protocol, relayNetuid, shortHex, testnet } from './contracts'
 import { createNote, hashCommitment, parseNote } from './notes'
 import { prepareWithdrawal } from './proofs'
 import { ThemeToggle } from './ThemeToggle'
@@ -42,6 +43,7 @@ function subscribeToPage(onChange: () => void) {
 }
 
 function currentPage() {
+  if (window.location.hash.startsWith('#/sign')) return 'Sign'
   switch (window.location.hash) {
     case adminHash: return 'Admin'
     case '#/activity': return 'Activity'
@@ -128,7 +130,7 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
   const sidebarLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
   const mobileMenuLabel = mobileMenuOpen ? 'Close menu' : 'Open menu'
 
-  const PageIcon = { Pools: Layers3, Activity, Miners: Users, Admin: ShieldCheck }[page]
+  const PageIcon = { Pools: Layers3, Activity, Miners: Users, Admin: ShieldCheck, Sign: FileKey2 }[page]
   return (
     <div className="app-shell" data-sidebar={collapsed ? 'collapsed' : 'expanded'} data-mobile-menu={mobileMenuOpen ? 'open' : 'closed'}>
       <aside className="sidebar" id="workspace-sidebar">
@@ -190,7 +192,7 @@ export function App() {
   const queryClient = useQueryClient()
   const route = useSyncExternalStore(subscribeToPage, currentPage)
   const adminRoute = route === 'Admin'
-  const [depositPool, setDepositPool] = useState(pools[1])
+  const [depositPool, setDepositPool] = useState(pools[0])
   const [tab, setTab] = useState<'Deposit' | 'Withdraw'>('Deposit')
   const [modal, setModal] = useState<Modal | null>(null)
   const [note, setNote] = useState<ReturnType<typeof createNote> | null>(null)
@@ -463,7 +465,8 @@ export function App() {
     <AppShell open={setModal} address={address} showWallet={() => { connect.reset(); setModal('wallet') }} canAdmin={Boolean(adminOwner)} page={page}
       online={network.isError ? false : network.data?.synced}>
       <main className="page-content">
-        {page === 'Activity' ? <>
+        {page === 'Sign' ? <SignPage address={address}
+          connect={() => { connect.reset(); setModal('wallet') }} /> : page === 'Activity' ? <>
           <h1 className="workspace-title">Activity</h1>
           <PoolInsights />
         <section className="panel activity-panel" aria-labelledby="activity-title">
@@ -485,7 +488,7 @@ export function App() {
           )}
           {activityFeedback && <p className="feedback activity-feedback" role="status">{activityFeedback}</p>}
         </section>
-        </> : page === 'Miners' ? <MinersPage /> : adminRoute && adminOwner ? (
+        </> : page === 'Miners' ? <MinersPage address={address} connect={() => { connect.reset(); setModal('wallet') }} /> : adminRoute && adminOwner ? (
           <AdminPage key={adminOwner} owner={adminOwner} manager={manager.data} unavailable={feeStatusError} feeRateLabel={feeRateLabel} operation={operation}
             feedback={adminFeedback} update={updateProtocol} claim={claimFees} />
         ) : <>
@@ -652,7 +655,7 @@ export function App() {
       {modal === 'contracts' && <Dialog title="Testnet Contracts" close={close}>
         <p>Bittensor EVM Testnet · Chain {testnet.id}</p>
         <div className="contract-registry">
-          {[...pools.map((entry) => [`${entry.amount} TAO pool`, entry.address]), ['Groth16 verifier', protocol.verifier], ['MiMC hasher', protocol.hasher], ['Confluxia Fee Manager', protocol.feeManager], ['Upgrade timelock', protocol.timelock]].map(([label, contract]) => (
+          {[...allPools.map((entry) => [`${entry.amount} TAO pool${'retired' in entry && entry.retired ? ' (retired)' : ''}`, entry.address]), ['Groth16 verifier', protocol.verifier], ['MiMC hasher', protocol.hasher], ['Confluxia Fee Manager', protocol.feeManager], ['Upgrade timelock', protocol.timelock]].map(([label, contract]) => (
             <div className="contract-row" key={contract}><div><strong>{label}</strong><code>{contract}</code></div><CopyButton value={contract} label={`Copy ${label} address`} /></div>
           ))}
         </div>
