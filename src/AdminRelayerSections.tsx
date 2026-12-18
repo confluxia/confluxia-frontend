@@ -6,6 +6,7 @@ import { apiGet, type Manager } from './api'
 import type { FeeManagerCall } from './AdminPage'
 import { adminRole, formatTao, freezerRole, hotkeyBytes } from './contracts'
 import { alpha } from './RelayersPanel'
+import { AddressLink } from './Links'
 
 type SectionProps = {
   manager: Manager
@@ -41,7 +42,7 @@ export function RolesSection({ manager, busy, update, owner }: SectionProps & { 
 
   const list = (name: string, roleId: Hex, members: Address[], locked: boolean) => <ul className="admin-list">
     {members.map((address) => <li key={address}>
-      <code>{address}{isAddressEqual(address, owner) && ' (you)'}</code>
+      <span><AddressLink address={address} full />{isAddressEqual(address, owner) && ' (you)'}</span>
       <button type="button" className="secondary-button" aria-label={`Remove ${name} ${address}`} disabled={busy || locked}
         onClick={() => revoke(name, roleId, address)}>Remove</button>
     </li>)}
@@ -155,7 +156,7 @@ export function FrozenSection({ manager, busy, update }: SectionProps) {
     <ul className="admin-list">{frozen.map((item) => {
       const expires = (item.frozen_at ?? 0) + manager.maxFreeze
       return <li key={item.operator} className="admin-case">
-        <div><code>{item.operator}</code>
+        <div><AddressLink address={item.operator} full />
           <p className="admin-note">{alpha(item.alpha_rao)} alpha · Frozen {date(item.frozen_at ?? 0)}</p>
           <p className="admin-note">Evidence <code>{item.evidence}</code></p>
           <p className="admin-note">{manager.now >= expires ? 'The freeze has expired. Anyone can release it, which starts the relayer’s exit. Resolve it to return the position to service.' : `Anyone can release it from ${date(expires)}.`}</p></div>
@@ -184,7 +185,7 @@ export function SurplusSection({ manager, busy, update }: SectionProps) {
     </div>
     <div className="admin-value"><span>Surplus</span><strong>{formatTao(manager.surplus)} TAO</strong></div>
     <p className="admin-note">{staked ? 'Relayers have first claim on it. It can be sent to the treasury once every position has exited.'
-      : <>Goes to the current fee treasury <code>{manager.treasury}</code>.</>}</p>
+      : <>Goes to the current fee treasury <AddressLink address={manager.treasury} full />.</>}</p>
     <div className="admin-buttons"><button type="button" className="secondary-button" disabled={busy || staked || !manager.surplus}
       onClick={() => void update({ functionName: 'sweepSurplus', args: [] })}>Send surplus to treasury</button></div>
   </section>

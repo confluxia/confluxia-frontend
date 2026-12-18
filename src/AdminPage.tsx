@@ -8,6 +8,7 @@ import { AdminRelaying } from './AdminRelaying'
 import { AdminRewards } from './AdminRewards'
 import { AdminValidators } from './AdminValidators'
 import { DelegateSection, FrozenSection, RolesSection, SurplusSection, WindDownSection } from './AdminRelayerSections'
+import { AddressLink } from './Links'
 
 export const feeManagerActions = {
   setExitDelay: 'Exit delay update',
@@ -112,7 +113,7 @@ export function AdminPage({ owner, manager, unavailable, feeRateLabel, operation
           <span className="section-icon"><ShieldCheck size={21} aria-hidden="true" /></span>
           <div><h1 id="admin-title">Admin</h1><p>Manage Confluxia’s fees, roles and relayer staking on Bittensor Testnet.</p></div>
         </div>
-        <div className="admin-address"><span>Fee manager</span><code>{protocol.feeManager}</code></div>
+        <div className="admin-address"><span>Fee manager</span><AddressLink address={protocol.feeManager} full /></div>
       </section>
 
       {(operation || feedback) && <p className={`admin-feedback ${feedback?.error && !operation ? 'error' : ''}`}
@@ -150,7 +151,7 @@ export function AdminPage({ owner, manager, unavailable, feeRateLabel, operation
             <span className="section-icon"><Wallet size={19} aria-hidden="true" /></span>
             <div><h2 id="admin-treasury-title">Fee treasury</h2><p>Receives fees from all pools.</p></div>
           </div>
-          <div className="admin-address"><span>Current treasury</span><code>{manager?.treasury ?? (unavailable ? 'Unavailable' : 'Loading…')}</code></div>
+          <div className="admin-address"><span>Current treasury</span>{manager?.treasury ? <AddressLink address={manager.treasury} full /> : <code>{unavailable ? 'Unavailable' : 'Loading…'}</code>}</div>
           <form className="admin-form" onSubmit={saveTreasury}>
             <label htmlFor="admin-new-treasury">New treasury address</label>
             <input id="admin-new-treasury" spellCheck={false} autoComplete="off" placeholder="0x…" required value={newTreasury} disabled={busy}

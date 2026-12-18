@@ -4,6 +4,7 @@ import type { Address } from 'viem'
 import { UserRound } from 'lucide-react'
 import { allPools, formatTao, shortHex } from './contracts'
 import { alpha, capacity, positionStatus, type Position } from './RelayersPanel'
+import { AddressLink, TxLink } from './Links'
 
 type Challenge = { challenge_id: string; message: string }
 type Windows = Record<string, { total_wei: string }>
@@ -101,7 +102,7 @@ function ReportView({ report, relaying }: { report: Report; relaying: boolean })
             : !row.position ? { label: 'Not staked', tone: '' }
             : !row.registered ? { label: 'Not registered', tone: 'reverted' } : positionStatus(row.position)
           return <tr key={row.evm_address}>
-            <th scope="row"><code title={row.evm_address}>{shortHex(row.evm_address)}</code></th>
+            <th scope="row"><AddressLink address={row.evm_address} /></th>
             {relaying && <>
               <td><span className={`tx-status ${status.tone}`}>{status.label}</span></td>
               <td>{row.position ? alpha(row.position.alpha_rao) : '—'}</td>
@@ -112,19 +113,19 @@ function ReportView({ report, relaying }: { report: Report; relaying: boolean })
         })}</tbody>
       </table></div>}
     {credited.map(({ evm_address, amount }) => <p className="index-note" key={evm_address}>
-      <code title={evm_address}>{shortHex(evm_address)}</code> has a claim on {formatTao(amount)} TAO held by the contract.
+      <AddressLink address={evm_address} /> has a claim on {formatTao(amount)} TAO held by the contract.
       Only <code>redeemTao</code> pays it, once the subnet’s alpha was converted to TAO. Leaving with <code>exit</code> gives it up.</p>)}
     {relaying && <>
     <h3 className="report-title">Recent relay jobs</h3>
-    {jobs.length === 0 ? <p className="index-note">No relay jobs yet. Run <code>confluxia relay --loop</code> after staking.</p>
+    {jobs.length === 0 ? <p className="index-note">No relay jobs yet. Run <code>confluxia-relayer</code> after staking.</p>
       : <div className="table-scroll"><table className="pool-stats">
         <thead><tr><th>Created</th><th>Status</th><th>Pool</th><th>Fee (TAO)</th><th>Transaction</th></tr></thead>
         <tbody>{jobs.map((job) => <tr key={job.id}>
           <th scope="row">{new Date(job.created).toLocaleString()}</th>
           <td>{jobLabels[job.state] ?? job.state}</td>
-          <td>{allPools.find(({ address }) => address.toLowerCase() === job.pool)?.amount ?? shortHex(job.pool)} TAO</td>
+          <td><a className="chain-link" href={'#/address/' + job.pool} target="_blank" rel="noopener">{allPools.find(({ address }) => address.toLowerCase() === job.pool)?.amount ?? shortHex(job.pool)} TAO</a></td>
           <td>{formatTao(BigInt(job.fee_wei))}</td>
-          <td>{job.tx ? <code title={job.tx}>{shortHex(job.tx)}</code> : '—'}</td>
+          <td>{job.tx ? <TxLink hash={job.tx} /> : '—'}</td>
         </tr>)}</tbody>
       </table></div>}
     </>}
@@ -182,7 +183,7 @@ function WalletReport({ address, relaying }: { address: Address; relaying: boole
   return <>
     {restoring && <p className="index-note" role="status">Loading your report…</p>}
     {!result && !restoring && <div className="admin-form admin-card">
-      <p>Verify that you own <code title={address}>{shortHex(address)}</code>. You sign a message, which costs no gas and sends no transaction.</p>
+      <p>Verify that you own <AddressLink address={address} />. You sign a message, which costs no gas and sends no transaction.</p>
       {error && <p className="feedback error" role="alert">{error}</p>}
       <button type="button" className="text-button" disabled={busy} onClick={() => void verify()}>
         {busy ? 'Waiting for signature…' : 'Verify wallet'}</button>

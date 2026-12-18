@@ -586,3 +586,40 @@ code { font-family: ui-monospace, 'Cascadia Code', monospace; font-size: .82rem;
 .table-scroll td, .table-scroll th { white-space: nowrap; }
 .report-title { padding: 18px 21px 0; font-size: 1rem; font-weight: 700; }
 .report-title + .volume-metrics { padding-top: 12px; }
+.relayer-withdraw { margin-bottom: 20px; }
+
+/* Relaying card: status with its button, then who relays. */
+.admin-card .admin-value > div > span, .admin-card .admin-value > div > strong { display: block; }
+.admin-card .feedback { margin: -6px 0 12px; }
+.relay-mode { @apply flex flex-col gap-3; margin-top: 18px; }
+.relay-switch { margin-top: 16px; border-top: 1px solid var(--border); }
+.relay-mode fieldset { @apply grid grid-cols-2; gap: 8px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.relay-mode legend { font-weight: 650; font-size: .875rem; margin-bottom: 8px; }
+.relay-option { @apply flex items-start gap-2; padding: 11px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--raised); cursor: pointer; }
+.relay-option:has(input:checked) { border-color: var(--accent); background: var(--info-surface); }
+.relay-option input { margin-top: 4px; accent-color: var(--accent); }
+.relay-option strong { display: block; font-size: .9rem; }
+.relay-option small, .relay-address small { display: block; color: var(--muted); font-size: .8rem; line-height: 1.4; }
+.relay-address { @apply flex flex-col gap-2; }
+.relay-address > div { @apply flex items-center justify-between gap-2; }
+.relay-address label { font-weight: 650; font-size: .875rem; }
+.relay-address input { width: 100%; padding: 9px 11px; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--raised); color: var(--text); font-family: ui-monospace, monospace; font-size: .8rem; }
+.relay-mode .primary-button { align-self: flex-start; min-width: 110px; }
+.relay-mode .feedback, .relay-mode + .admin-note { margin: 0; }
+.relay-mode + .admin-note { margin-top: 14px; }
+@media (max-width: 480px) { .relay-mode fieldset { grid-template-columns: 1fr; } }
+.relayer-withdraw .index-note { margin: 0; padding: 0; }
+.relayer-withdraw .relay-blocked { margin: 0; color: var(--error); }
+
+/* Links to the in-app transaction and address pages. */
+.chain-link { color: var(--accent); overflow-wrap: anywhere; }
+a.chain-link:hover { text-decoration: underline; }
+.explorer { padding: 18px 21px; }
+.explorer-id { margin-bottom: 8px; overflow-wrap: anywhere; font-size: .82rem; color: var(--muted); }
+.explorer-rows > div { @apply flex flex-wrap gap-2; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: .875rem; }
+.explorer-rows dt { flex: 0 0 120px; color: var(--muted); }
+.explorer-rows dd { @apply flex flex-wrap items-center gap-2; flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; }
+.explorer-event { margin-top: 18px; }
+.explorer > .report-title { margin-top: 18px; padding: 0; }
+.explorer > .tx-list, .explorer > .activity-empty, .explorer > .feed-nav { padding-inline: 0; margin-inline: 0; }
+.feedback a.chain-link { text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }

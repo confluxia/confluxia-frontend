@@ -1,4 +1,7 @@
 import { MinersPage } from './MinersPage'
+import { ExplorerPage } from './ExplorerPage'
+import { AddressLink, TxLink } from './Links'
+import { RelayerPage } from './RelayerPage'
 import { SignPage } from './SignPage'
 import { PoolInsights } from './PoolInsights'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -6,12 +9,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity, Users, ArrowDownToLine, ArrowUpFromLine, BookOpen, Box, Check, ChevronRight, CircleHelp, Clock3,
   CodeXml, Copy, Download, FileKey2, Layers3, LockKeyhole, Menu, Network, PanelLeftClose, PanelLeftOpen, Percent, Radio, ShieldCheck,
-  Wallet, X,
+  Wallet, X, RadioTower,
 } from 'lucide-react'
 import { BaseError, ContractFunctionRevertedError, getAddress, isAddress, isAddressEqual, zeroAddress, type Hash } from 'viem'
 import { useConnect, useConnection, useConnectors, useDisconnect, usePublicClient, useSwitchChain, useWriteContract } from 'wagmi'
 import { apiGet, findPool, readManager, readPools, readStatus } from './api'
-import { allPools, contractErrors, feeManager, formatFeeBps, formatTao, poolAbi, pools, protocol, relayNetuid, shortHex, testnet } from './contracts'
+import { allPools, contractErrors, feeManager, formatFeeBps, formatTao, poolAbi, pools, protocol, shortHex, testnet } from './contracts'
 import { createNote, hashCommitment, parseNote } from './notes'
 import { prepareWithdrawal } from './proofs'
 import { ThemeToggle } from './ThemeToggle'
@@ -44,10 +47,12 @@ function subscribeToPage(onChange: () => void) {
 
 function currentPage() {
   if (window.location.hash.startsWith('#/sign')) return 'Sign'
+  if (/^#\/(tx|address)\//.test(window.location.hash)) return 'Explorer'
   switch (window.location.hash) {
     case adminHash: return 'Admin'
     case '#/activity': return 'Activity'
     case '#/miners': return 'Miners'
+    case '#/relayer': return 'Relayer'
     default: return 'Pools'
   }
 }
@@ -130,7 +135,7 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
   const sidebarLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
   const mobileMenuLabel = mobileMenuOpen ? 'Close menu' : 'Open menu'
 
-  const PageIcon = { Pools: Layers3, Activity, Miners: Users, Admin: ShieldCheck, Sign: FileKey2 }[page]
+  const PageIcon = { Pools: Layers3, Activity, Miners: Users, Relayer: RadioTower, Admin: ShieldCheck, Sign: FileKey2, Explorer: Box }[page]
   return (
     <div className="app-shell" data-sidebar={collapsed ? 'collapsed' : 'expanded'} data-mobile-menu={mobileMenuOpen ? 'open' : 'closed'}>
       <aside className="sidebar" id="workspace-sidebar">
@@ -150,9 +155,9 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
         </div>
         <nav onClick={() => setMobileMenuOpen(false)} className="sidebar-nav" id="workspace-nav" aria-label="Workspace">
           <p className="nav-label">Workspace</p>
-          {(['Pools', 'Activity', 'Miners', 'Admin'] as const).map(label => {
+          {(['Pools', 'Activity', 'Miners', 'Relayer', 'Admin'] as const).map(label => {
             if (label === 'Admin' && !canAdmin) return null
-            const Icon = { Pools: Layers3, Activity, Miners: Users, Admin: ShieldCheck }[label]
+            const Icon = { Pools: Layers3, Activity, Miners: Users, Relayer: RadioTower, Admin: ShieldCheck }[label]
             return <a key={label} className={`nav-item${page === label ? ' current' : ''}`}
               href={'#/' + label.toLowerCase()} aria-current={page === label ? 'page' : undefined}
               title={collapsed ? label : undefined}><Icon size={18} /><span>{label}</span></a>
@@ -198,14 +203,6 @@ export function App() {
   const [note, setNote] = useState<ReturnType<typeof createNote> | null>(null)
   const [saved, setSaved] = useState(false)
   const [noteInput, setNoteInput] = useState('')
-  const [useMiner, setUseMiner] = useState(false)
-  const relayInfo = useQuery({
-    queryKey: ['relay-info'],
-    queryFn: ({ signal }) => apiGet<{ enabled: boolean, netuid: number, fee_bps: number }>('relay', signal),
-    staleTime: 60_000, retry: false,
-  })
-  const relayAvailable = relayInfo.data?.enabled && relayInfo.data.netuid === relayNetuid && relayInfo.data.fee_bps === 5
-  const relaying = tab === 'Withdraw' && relayAvailable && useMiner
   const [recipient, setRecipient] = useState('')
   const [loadError, setLoadError] = useState('')
   const [operation, setOperation] = useState('')
@@ -288,13 +285,6 @@ export function App() {
       submitted = hash
       setTransactions((recent) => [{ hash, action, amount, status: 'Submitted' }, ...recent])
       onSent?.(hash)
-      if (action === 'Withdraw' && relaying) {
-        settleWithdrawal(hash, true)
-        setTransactions(recent => recent.map(tx => tx.hash === hash ? { ...tx, status: 'Confirmed' } : tx))
-        setFeedback({ text: 'Relay finalized.', error: false, action })
-        refreshTransactionData()
-        return
-      }
       setOperation('Waiting for confirmation…')
       let replacementStatus: 'Cancelled' | 'Replaced' | undefined
       const receipt = await client.waitForTransactionReceipt({
@@ -357,31 +347,13 @@ export function App() {
   }
 
   async function withdraw() {
-    if (!client || (!relaying && (!address || wrongChain)) || operationLock.current) return
+    if (!client || !address || wrongChain || operationLock.current) return
     try {
       const { pool: notePool, preimage } = withdrawalNote ?? parseNote(noteInput)
       if (!isAddress(recipient.trim()) || getAddress(recipient.trim()) === zeroAddress) throw new Error('Enter a valid, nonzero EVM recipient address.')
       const to = getAddress(recipient.trim())
       const submittedVersion = withdrawalFormVersion.current
       await run('Withdraw', `${notePool.amount} TAO`, async () => {
-        if (relaying) {
-          setOperation('Reserving a miner…')
-          const quote = await relayRequest('quote', { pool: notePool.address, recipient: to })
-          const operator = getAddress(quote.operator)
-          const fee = notePool.value * 5n / 10000n
-          if (operator === zeroAddress || operator === to || quote.fee !== fee.toString()) throw new Error('Invalid relay quote.')
-          const [proof, root, nullifier] = await prepareWithdrawal(notePool, preimage, to, setOperation, operator, fee)
-          const token = quote.token
-          await relayRequest('proof', { token, proof, root, nullifier })
-          setOperation('Waiting for finalized relay…')
-          for (let i = 0; i < 50; i++) {
-            await new Promise(resolve => setTimeout(resolve, 3000))
-            const status = await relayRequest('status', { token })
-            if (status.state === 'finalized' && /^0x[0-9a-f]{64}$/.test(status.tx)) return status.tx as Hash
-            if (!['ready', 'accepted'].includes(status.state)) break
-          }
-          throw new Error('Relay unconfirmed. Keep your note and check Activity before retrying. The proof may still execute.')
-        }
         if (!address) throw new Error('Connect a wallet.')
         const args = await prepareWithdrawal(notePool, preimage, to, setOperation)
         setOperation('Checking withdrawal on testnet…')
@@ -440,8 +412,8 @@ export function App() {
     setLoadError('')
   }
 
-  const actionLabel = busy ? operation : relaying ? 'Generate Proof & Relay' : !address ? 'Connect Wallet' : wrongChain ? 'Switch to Bittensor Testnet' : tab === 'Deposit' ? 'Create Deposit Note' : 'Generate Proof & Withdraw'
-  const mainAction = relaying ? withdraw : !address ? () => setModal('wallet') : wrongChain ? switchNetwork : tab === 'Deposit' ? () => {
+  const actionLabel = busy ? operation : !address ? 'Connect Wallet' : wrongChain ? 'Switch to Bittensor Testnet' : tab === 'Deposit' ? 'Create Deposit Note' : 'Generate Proof & Withdraw'
+  const mainAction = !address ? () => setModal('wallet') : wrongChain ? switchNetwork : tab === 'Deposit' ? () => {
     try {
       setFeedback(undefined)
       setNote(createNote(depositPool))
@@ -465,7 +437,7 @@ export function App() {
     <AppShell open={setModal} address={address} showWallet={() => { connect.reset(); setModal('wallet') }} canAdmin={Boolean(adminOwner)} page={page}
       online={network.isError ? false : network.data?.synced}>
       <main className="page-content">
-        {page === 'Sign' ? <SignPage address={address}
+        {page === 'Explorer' ? <ExplorerPage /> : page === 'Sign' ? <SignPage address={address}
           connect={() => { connect.reset(); setModal('wallet') }} /> : page === 'Activity' ? <>
           <h1 className="workspace-title">Activity</h1>
           <PoolInsights />
@@ -478,7 +450,7 @@ export function App() {
             <ul className="tx-list">
               {transactions.map((tx) => <li key={tx.hash}>
                 <div><strong>{tx.action}</strong>{tx.amount && <small>{tx.amount}</small>}</div>
-                <div className="tx-hash"><code title={tx.hash}>{shortHex(tx.hash)}</code><CopyButton value={tx.hash} label="Copy transaction hash" /></div>
+                <div className="tx-hash"><TxLink hash={tx.hash} /><CopyButton value={tx.hash} label="Copy transaction hash" /></div>
                 {tx.status === 'Submitted' ? <button className="text-button" title="Check transaction status" onClick={() => void checkTransaction(tx)} disabled={Boolean(checking)}>{checking === tx.hash ? 'Checking…' : 'Submitted · Check'}</button>
                   : <span className={`tx-status ${tx.status.toLowerCase()}`}>{tx.status}</span>}
               </li>)}
@@ -488,7 +460,7 @@ export function App() {
           )}
           {activityFeedback && <p className="feedback activity-feedback" role="status">{activityFeedback}</p>}
         </section>
-        </> : page === 'Miners' ? <MinersPage address={address} connect={() => { connect.reset(); setModal('wallet') }} /> : adminRoute && adminOwner ? (
+        </> : page === 'Relayer' ? <RelayerPage /> : page === 'Miners' ? <MinersPage address={address} connect={() => { connect.reset(); setModal('wallet') }} /> : adminRoute && adminOwner ? (
           <AdminPage key={adminOwner} owner={adminOwner} manager={manager.data} unavailable={feeStatusError} feeRateLabel={feeRateLabel} operation={operation}
             feedback={adminFeedback} update={updateProtocol} claim={claimFees} />
         ) : <>
@@ -562,8 +534,7 @@ export function App() {
                   }} />
                 </label>
                 {loadError && <p className="feedback error" role="alert">{loadError}</p>}
-                {relayAvailable && <label><input type="checkbox" checked={useMiner} disabled={busy}
-                  onChange={event => setUseMiner(event.target.checked)} /> Use an SN727 miner · additional 0.05% fee · no wallet required</label>}
+                <p className="index-note">No gas? <a href="#/relayer">Withdraw through a relayer</a>.</p>
                 <label htmlFor="recipient">Recipient address</label>
                 <input id="recipient" spellCheck={false} autoComplete="off" placeholder="0x…" value={recipient}
                   disabled={busy} onChange={(event) => {
@@ -575,7 +546,6 @@ export function App() {
 
             <div className="note-banner"><LockKeyhole size={17} /><p>{tab === 'Deposit'
               ? <>Keep your note safe. Anyone with the note can withdraw the deposit.</>
-              : relaying ? <>Only the proof and public inputs go to the relay service. Keep your note until finality. A submitted proof can execute even after timeout.</>
               : <>Your browser generates the proof locally. The signing wallet pays network gas.</>}</p></div>
             {withdrawalFeeReminder && <p className="withdrawal-fee-reminder" id="withdrawal-fee-reminder">
               Current fee {feeRateLabel} · Scheduled fee {formatFeeBps(withdrawalFeeReminder.rate)}. The fee is determined when your withdrawal executes on-chain.
@@ -605,7 +575,7 @@ export function App() {
                 <div><dt>Total deposits</dt><dd>{statsDisplay(poolState && new Intl.NumberFormat('en-US').format(poolState.deposits))}</dd></div>
               </dl>
               <div className="address-strip">
-                <div><span>Pool contract</span><code title={pool.address}>{shortHex(pool.address)}</code></div>
+                <div><span>Pool contract</span><AddressLink address={pool.address} /></div>
                 <CopyButton key={pool.address} value={pool.address} label="Copy pool address" />
               </div>
             </section>
@@ -625,7 +595,7 @@ export function App() {
       {modal === 'wallet' && <Dialog title={address ? 'Connected Wallet' : 'Connect Wallet'} close={close}>
         {address ? <>
           <p>{wrongChain ? 'Switch your wallet to Bittensor EVM Testnet to use the pools.' : 'Your wallet is connected to Bittensor EVM Testnet.'}</p>
-          <div className="contract-row"><code>{address}</code><CopyButton value={address} label="Copy wallet address" /></div>
+          <div className="contract-row"><AddressLink address={address} full /><CopyButton value={address} label="Copy wallet address" /></div>
           <div className="dialog-actions">
             {wrongChain && <button className="primary-button" onClick={() => void switchNetwork()} disabled={switchChain.isPending}>{switchChain.isPending ? 'Switching…' : 'Switch Network'}</button>}
             <button className="secondary-button" onClick={() => { disconnect.mutate({}); close() }}>Disconnect</button>
@@ -657,7 +627,7 @@ export function App() {
         <p>Bittensor EVM Testnet · Chain {testnet.id}</p>
         <div className="contract-registry">
           {[...allPools.map((entry) => [`${entry.amount} TAO pool${'retired' in entry && entry.retired ? ' (retired)' : ''}`, entry.address]), ['Groth16 verifier', protocol.verifier], ['MiMC hasher', protocol.hasher], ['Confluxia Fee Manager', protocol.feeManager], ['Upgrade timelock', protocol.timelock]].map(([label, contract]) => (
-            <div className="contract-row" key={contract}><div><strong>{label}</strong><code>{contract}</code></div><CopyButton value={contract} label={`Copy ${label} address`} /></div>
+            <div className="contract-row" key={contract}><div><strong>{label}</strong><AddressLink address={contract} full /></div><CopyButton value={contract} label={`Copy ${label} address`} /></div>
           ))}
         </div>
         <h3>Platform fees</h3>
@@ -665,7 +635,7 @@ export function App() {
           <div><dt>Withdrawal rate</dt><dd>{feeRateLabel}</dd></div>
           {manager.data && <>
             <div><dt>Accrued</dt><dd>{formatTao(manager.data.accrued)} TAO</dd></div>
-            <div><dt>Treasury</dt><dd title={manager.data.treasury}>{shortHex(manager.data.treasury)} <CopyButton value={manager.data.treasury} label="Copy treasury address" /></dd></div>
+            <div><dt>Treasury</dt><dd><AddressLink address={manager.data.treasury} /> <CopyButton value={manager.data.treasury} label="Copy treasury address" /></dd></div>
           </>}
         </dl>
         {!manager.data && <p>{manager.isError || network.isError ? 'Treasury data is unavailable.' : 'Loading treasury data…'}</p>}
@@ -681,13 +651,4 @@ export function App() {
       </Dialog>}
     </AppShell>
   )
-}
-
-async function relayRequest(path: string, body: Record<string, string>): Promise<Record<string, string>> {
-  const response = await fetch('/api/v1/relay/' + path, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-    signal: AbortSignal.timeout(30000),
-  })
-  if (!response.ok) throw new Error(path === 'quote' ? 'No miner available. Try again later.' : 'Relay unavailable. Keep your note and check Activity before retrying.')
-  return response.json()
 }

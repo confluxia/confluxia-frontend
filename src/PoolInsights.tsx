@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ChartNoAxesColumn, Radio } from 'lucide-react'
 import { apiGet } from './api'
 import { allPools, formatTao, pools, shortHex } from './contracts'
+import { TxLink } from './Links'
 
 type Volume = { deposit_wei: string; withdrawal_wei: string; total_wei: string }
 type Block = { block_number: number; block_time: string }
@@ -131,7 +132,7 @@ function ActivityPanel() {
     {query.data?.items.length === 0 && <div className="activity-empty">No transactions in the indexed blocks yet.</div>}
     <ul className="tx-list network-feed">{query.data?.items.map(item => <li key={item.tx_hash}>
       <div><strong>{actionLabel(item)}</strong><small>{time(item.block_time)} · #{item.block_number}</small></div>
-      <div><code title={item.tx_hash}>{shortHex(item.tx_hash)}</code><small>{item.source === 'native' ? 'Bittensor EVM · Native' : 'Bittensor EVM'}</small></div>
+      <div><TxLink hash={item.tx_hash} /><small>{item.source === 'native' ? 'Bittensor EVM · Native' : 'Bittensor EVM'}</small></div>
       <span className={'tx-status ' + (item.successful ? 'confirmed' : 'reverted')}>{item.successful ? 'Confirmed' : 'Reverted'}</span>
     </li>)}</ul>
     {(cursor || next) && <div className="feed-nav">

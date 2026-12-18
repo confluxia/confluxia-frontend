@@ -3,6 +3,7 @@ import { FileKey2 } from 'lucide-react'
 import { isAddress, isAddressEqual, type Address } from 'viem'
 import { useSignMessage } from 'wagmi'
 import { shortHex } from './contracts'
+import { AddressLink } from './Links'
 
 /** Only these Confluxia messages can be signed here, so that a crafted link cannot ask for anything else. */
 const allowedActions = ['attach_address']
@@ -51,7 +52,7 @@ export function SignPage({ address, connect }: { address?: Address; connect: () 
     <section className="panel admin-card">
       {!details ? <p className="feedback error" role="alert">This link has no valid Confluxia message to sign.
         Run <code>confluxia link --evm 0x…</code> again and open the link it prints.</p> : <>
-        <div className="admin-address"><span>Address to prove</span><code>{details.address}</code></div>
+        <div className="admin-address"><span>Address to prove</span><AddressLink address={details.address} full /></div>
         <div className="admin-address"><span>Hotkey to link</span><code>{details.hotkey}</code></div>
         <p>Sign only if you started this link from your own terminal. This exact message will be signed:</p>
         <pre className="challenge">{message}</pre>

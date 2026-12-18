@@ -3,6 +3,7 @@ import { RadioTower } from 'lucide-react'
 import { formatUnits } from 'viem'
 import { apiGet } from './api'
 import { formatTao, pools, shortHex } from './contracts'
+import { AddressLink } from './Links'
 
 export type Position = {
   operator: string; alpha_rao: string; capacity_wei: string; unlock_at: number | null; frozen: boolean
@@ -61,7 +62,7 @@ export function RelayersPanel() {
     <div className="panel-heading activity-heading">
       <span className="section-icon"><RadioTower size={19} /></span>
       <div><h2 id="relayers-title">Relayers</h2>
-        <p>Miners stake {relayers.data ? `SN${relayers.data.netuid} ` : ''}alpha as collateral, submit withdrawals for users and earn 0.05% of each one.</p></div>
+        <p>Miners stake {relayers.data ? `SN${relayers.data.netuid} ` : ''}alpha as collateral and earn 0.05% of each withdrawal they relay. In public mode they are picked by stake.</p></div>
     </div>
     <div className="volume-metrics">{metrics.map(([label, value]) =>
       <div key={label}><span>{label}</span><strong>{value ?? '—'}</strong></div>)}</div>
@@ -76,7 +77,7 @@ export function RelayersPanel() {
       <tbody>{items.map((relayer) => {
         const status = positionStatus(relayer, relayer.online)
         return <tr key={relayer.operator}>
-          <th scope="row"><code title={relayer.operator}>{shortHex(relayer.operator)}</code></th>
+          <th scope="row"><AddressLink address={relayer.operator} /></th>
           <td><span className={`tx-status ${status.tone}`}>{status.label}</span></td>
           <td>{alpha(relayer.alpha_rao)}</td><td>{capacity(relayer.capacity_wei)}</td>
           <td>{relayer.relays_24h}</td><td>{formatTao(BigInt(relayer.fees_wei_24h))}</td>
