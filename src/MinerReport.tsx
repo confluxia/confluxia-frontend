@@ -15,8 +15,8 @@ type Report = {
     reserved_wei: string; available_wei: string; paused: boolean; last_poll: string | null
   }[]
   earnings: { jobs: number; fee_wei: string; jobs_24h: number; fee_wei_24h: string }
-  reward_epoch: Record<'traffic_fees_wei' | 'traffic_gas_wei' | 'gas_reward_wei' | 'traffic_reward_wei' | 'relay_gas_wei' | 'relay_reward_wei' | 'owed_wei', string> | null
-  epoch_since_block?: number; traffic_reward_percent?: number; epoch_blocks?: number
+  reward_epoch: Record<'traffic_fees_wei' | 'traffic_gas_wei' | 'gas_reward_wei' | 'fee_reward_wei' | 'traffic_reward_wei' | 'relay_gas_wei' | 'relay_reward_wei' | 'owed_wei', string> | null
+  epoch_since_block?: number; fee_reward_percent?: number; epoch_blocks?: number
   reward_last_epoch?: Report['reward_epoch']; epoch_number?: number; last_epoch_number?: number
   recent_jobs: { id: string; pool: string; fee_wei: string; state: string; created: string; tx: string | null }[]
   traffic: { windows: Windows; addresses: { evm_address: string; windows: Windows }[] }
@@ -55,6 +55,7 @@ function rewardRows(reward: Report['reward_epoch'], relaying: boolean): [string,
   const amount = (wei?: string) => formatTao(BigInt(wei ?? '0')) + ' TAO'
   return [
     ['Gas Reward', amount(reward?.gas_reward_wei)],
+    ['Fee Reward', amount(reward?.fee_reward_wei)],
     ...(relaying || BigInt(reward?.relay_reward_wei ?? '0') > 0n ? [['Relaying', amount(reward?.relay_reward_wei)] as [string, string]] : []),
     ['Total', amount(reward?.owed_wei)],
   ]
@@ -76,7 +77,7 @@ function ReportView({ report, relaying }: { report: Report; relaying: boolean })
     <h3 className="report-title">Last finished epoch {report.last_epoch_number ?? '—'} <small>{report.epoch_since_block && report.epoch_blocks
       ? `(blocks ${report.epoch_since_block - report.epoch_blocks + 1} to ${report.epoch_since_block})` : ''}</small></h3>
     <Metrics rows={rewardRows(report.reward_last_epoch ?? null, relaying)} />
-    <p className="index-note">Gas Reward is {report.traffic_reward_percent ?? 150}% of the gas that your linked wallets spent on deposits and withdrawals. Fees earn nothing for now. This epoch is the one in progress{report.epoch_since_block ? ` (since block ${report.epoch_since_block})` : ''}. The last finished epoch is what validators pay at its closing block. Validators use it to set weights. Bittensor pays it in alpha, and the amount can be lower when miner emission is short.</p>
+    <p className="index-note">Gas Reward is the gas that your linked wallets spent on deposits and withdrawals. Fee Reward is {report.fee_reward_percent ?? 150}% of the protocol fee on your withdrawals, so bigger pools earn more. This epoch is the one in progress{report.epoch_since_block ? ` (since block ${report.epoch_since_block})` : ''}. The last finished epoch is what validators pay at its closing block. Validators use it to set weights. Bittensor pays it in alpha, and the amount can be lower when miner emission is short.</p>
     {relaying && <>
     <h3 className="report-title">Relayer</h3>
     <p className="index-note">Relaying is {report.relayer_enabled ? 'on' : 'off'} for this miner. Change it with <code>confluxia {report.relayer_enabled ? 'disable' : 'enable'}-relayer</code>.</p>

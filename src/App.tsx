@@ -529,7 +529,8 @@ export function App() {
             {tab === 'Deposit' ? (
               <>
                 <div className="form-heading"><h2>Select amount</h2><p>Choose the fixed amount you want to deposit.</p></div>
-                <div className="denominations" aria-label="Pool denomination">
+                <div className="denominations" aria-label="Pool denomination"
+                  style={{ gridTemplateColumns: `repeat(${pools.length}, minmax(0, 1fr))` }}>
                   {pools.map((option) => (
                     <button type="button" className="denomination" key={option.amount} aria-pressed={pool.address === option.address}
                       disabled={busy} onClick={() => { setDepositPool(option); setFeedback(undefined) }}>

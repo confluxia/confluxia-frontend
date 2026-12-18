@@ -578,7 +578,7 @@ code { font-family: ui-monospace, 'Cascadia Code', monospace; font-size: .82rem;
 
 .leaderboard { margin-bottom: 20px; }
 .leaderboard .activity-empty { padding: 16px; text-align: center; }
-.leaderboard tr > :nth-child(2) { text-align: left; overflow-wrap: anywhere; }
+.leaderboard tr > :nth-child(3) { text-align: left; overflow-wrap: anywhere; }
 .leaderboard code { user-select: all; }
 .leaderboard td:last-child { overflow-wrap: anywhere; }
 .leaderboard .rankings tbody tr:first-child { background: var(--blue-soft); color: var(--accent); }
