@@ -1,6 +1,11 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
+import * as Select from '@radix-ui/react-select'
 import { useQuery } from '@tanstack/react-query'
-import { ChartNoAxesColumn, Radio } from 'lucide-react'
+import { isAddress } from 'viem'
+import {
+  ArrowDownToLine, ArrowUpFromLine, ChartNoAxesColumn, Check, ChevronDown, ChevronUp, CodeXml,
+  LayoutGrid, ListFilter, Radio, RotateCcw, SearchX, type LucideIcon,
+} from 'lucide-react'
 import { apiGet } from './api'
 import { allPools, formatTao, pools, shortHex } from './contracts'
 import { TxLink } from './Links'
@@ -20,7 +25,7 @@ type Report = {
 type Action = {
   tx_hash: string; source: string; block_number: number; block_time: string
   method: string | null; destination: string | null; successful: boolean
-  events: { name: string | null; contract: string }[]
+  events: { name: string | null; contract: string; arguments?: { to?: string } | null }[]
 }
 type Page = { items: Action[]; next_cursor: string | null }
 
@@ -106,32 +111,182 @@ function VolumePanel() {
   </section>
 }
 
-function actionLabel(item: Action) {
-  const event = item.events.find(e => e.name === 'Deposit' || e.name === 'Withdrawal')
-  const pool = allPools.find(p => p.address.toLowerCase() === (event?.contract ?? item.destination))
+const emptyFilters = { method: '', pool: '', block_number: '', caller: '', recipient: '' }
+type Filters = typeof emptyFilters
+type FilterOption = { value: string; label: string; icon?: LucideIcon; retired?: boolean }
+
+const methodOptions: FilterOption[] = [
+  { value: 'all', label: 'All methods', icon: LayoutGrid },
+  { value: 'deposit', label: 'Deposit', icon: ArrowDownToLine },
+  { value: 'withdraw', label: 'Withdraw', icon: ArrowUpFromLine },
+  { value: 'other', label: 'Other method', icon: CodeXml },
+]
+const poolOptions: FilterOption[] = [
+  { value: 'all', label: 'All pools' },
+  ...allPools.map(pool => ({
+    value: pool.address, label: `${pool.amount} TAO`, retired: 'retired' in pool && pool.retired,
+  })),
+]
+
+function FilterSelect({ label, name, value, options, onChange }: {
+  label: string; name: string; value: string; options: FilterOption[]; onChange: (value: string) => void
+}) {
+  const id = useId()
+  return <div className="filter-select">
+    <label htmlFor={id}>{label}</label>
+    <Select.Root name={name} value={value || 'all'} onValueChange={next => onChange(next === 'all' ? '' : next)}>
+      <Select.Trigger id={id} className="filter-trigger">
+        <Select.Value />
+        <Select.Icon asChild><ChevronDown size={16} /></Select.Icon>
+      </Select.Trigger>
+      <Select.Portal>
+        <Select.Content className="filter-menu" position="popper" sideOffset={6} collisionPadding={10} align="start">
+          <Select.ScrollUpButton className="filter-scroll"><ChevronUp size={16} /></Select.ScrollUpButton>
+          <Select.Viewport className="filter-options">
+            {options.map(({ value, label, icon: Icon, retired }) => (
+              <Select.Item className="filter-option" key={value} value={value} textValue={label}>
+                {Icon && <Icon aria-hidden="true" size={16} />}
+                <Select.ItemText>{label}{retired && <span className="filter-retired">Retired</span>}</Select.ItemText>
+                <Select.ItemIndicator className="filter-check"><Check size={16} strokeWidth={2.5} /></Select.ItemIndicator>
+              </Select.Item>
+            ))}
+          </Select.Viewport>
+          <Select.ScrollDownButton className="filter-scroll"><ChevronDown size={16} /></Select.ScrollDownButton>
+        </Select.Content>
+      </Select.Portal>
+    </Select.Root>
+  </div>
+}
+
+function filterSummary(filters: Filters) {
+  const pool = allPools.find(p => p.address === filters.pool)
+  return [
+    filters.method === 'withdraw' ? 'Withdrawals' : filters.method === 'deposit' ? 'Deposits' : filters.method,
+    pool && `${pool.amount} TAO pool`,
+    filters.block_number && `Block #${filters.block_number}`,
+    filters.caller && `Caller ${shortHex(filters.caller)}`,
+    filters.recipient && `Recipient ${shortHex(filters.recipient)}`,
+  ].filter(Boolean).join(' · ')
+}
+
+function ActivityFilters({ filters, apply }: { filters: Filters; apply: (filters: Filters) => void }) {
+  const [draft, setDraft] = useState(emptyFilters)
+  const [customMethod, setCustomMethod] = useState('')
+  const [error, setError] = useState<{ field: string; message: string }>()
+  const summary = filterSummary(filters)
+  const custom = draft.method === 'other'
+  const canReceive = !draft.method || draft.method === 'withdraw'
+
+  function update(values: Partial<Filters>) {
+    setError(undefined)
+    setDraft({ ...draft, ...values })
+  }
+
+  function clear() {
+    update(emptyFilters)
+    setCustomMethod('')
+    apply(emptyFilters)
+  }
+
+  function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const invalid = (field: string, message: string) => {
+      setError({ field, message })
+      event.currentTarget.querySelector<HTMLElement>(`[name="${field}"]`)?.focus()
+    }
+    const method = custom ? customMethod.trim() : draft.method
+    if (custom && !/^[a-zA-Z_$][a-zA-Z0-9_$]{0,127}$/.test(method)) {
+      return invalid('customMethod', 'Enter a contract method name without parentheses.')
+    }
+    if (draft.block_number && !/^\d+$/.test(draft.block_number)) {
+      return invalid('block_number', 'Enter a whole block number of 0 or higher.')
+    }
+    if (draft.block_number && BigInt(draft.block_number) >= 2n ** 63n) {
+      return invalid('block_number', 'Block number exceeds the maximum of 9,223,372,036,854,775,807.')
+    }
+    for (const field of ['caller', 'recipient'] as const) {
+      if (draft[field] && !isAddress(draft[field], { strict: false })) {
+        return invalid(field, `Enter a valid ${field} address starting with 0x followed by 40 hexadecimal characters.`)
+      }
+    }
+    apply({ ...draft, method })
+  }
+
+  return <>
+    <div className="panel-heading activity-heading">
+      <span className="section-icon"><Radio size={19} /></span>
+      <div>
+        <h2 id="network-activity-title">Network activity</h2>
+        <p aria-live="polite">{summary || 'Finalized Confluxia transactions, newest first'}</p>
+      </div>
+      <button className="filter-reset" type="button" onClick={clear}
+        disabled={!summary && !Object.values(draft).some(Boolean)}>
+        <RotateCcw size={14} /> Reset
+      </button>
+    </div>
+    <form className="activity-filters" aria-label="Filter network activity" onSubmit={submit} autoComplete="off">
+      <FilterSelect name="method" label="Method" options={methodOptions} value={draft.method}
+        onChange={method => update({ method, recipient: '' })} />
+      <FilterSelect name="pool" label="Pool" options={poolOptions} value={draft.pool}
+        onChange={pool => update({ pool })} />
+      <label>Block number
+        <input name="block_number" inputMode="numeric" placeholder="Any block" value={draft.block_number}
+          aria-invalid={error?.field === 'block_number'} onChange={e => update({ block_number: e.target.value.trim() })} />
+      </label>
+      <label>Caller
+        <input name="caller" placeholder="0x…" value={draft.caller} spellCheck={false} autoCapitalize="none"
+          aria-invalid={error?.field === 'caller'} onChange={e => update({ caller: e.target.value.trim() })} />
+      </label>
+      {custom ? <label>Method name
+        <input name="customMethod" placeholder="e.g. requestExit" value={customMethod} spellCheck={false} autoCapitalize="none"
+          aria-invalid={error?.field === 'customMethod'} onChange={e => { setError(undefined); setCustomMethod(e.target.value) }} />
+      </label> : <label>Recipient
+        <input name="recipient" placeholder={canReceive ? '0x…' : 'Withdrawals only'} disabled={!canReceive}
+          value={draft.recipient} spellCheck={false} autoCapitalize="none" aria-invalid={error?.field === 'recipient'}
+          onChange={e => update({ recipient: e.target.value.trim(), method: 'withdraw' })} />
+      </label>}
+      <button type="submit" className="primary-button"><ListFilter size={17} /> Apply filters</button>
+      {error && <p className="feedback error" role="alert">{error.message}</p>}
+    </form>
+  </>
+}
+
+function actionLabel(item: Action, filters: Filters) {
+  // A single transaction can contain withdrawals from more than one pool.
+  const event = item.events.find(e => (e.name === 'Deposit' || e.name === 'Withdrawal')
+    && (!filters.pool || e.contract.toLowerCase() === filters.pool.toLowerCase())
+    && (filters.method !== 'withdraw' || e.name === 'Withdrawal')
+    && (filters.method !== 'deposit' || e.name === 'Deposit')
+    && (!filters.recipient || e.arguments?.to?.toLowerCase() === filters.recipient.toLowerCase()))
+  const pool = allPools.find(p => p.address.toLowerCase() === (event?.contract ?? item.destination)?.toLowerCase())
   const label = event?.name || item.method || item.events[0]?.name || 'Contract call'
   return label + (pool ? ' · ' + pool.amount + ' TAO' : '')
 }
 
 function ActivityPanel() {
+  const [filters, setFilters] = useState(emptyFilters)
   const [pages, setPages] = useState<string[]>([])
   const cursor = pages.at(-1)
+  const params = new URLSearchParams({ limit: '8' })
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value)
+  }
+  if (cursor) params.set('cursor', cursor)
   const query = useQuery({
-    queryKey: ['protocol-activity', cursor],
-    queryFn: ({ signal }) => apiGet<Page>('activity?limit=8' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),
+    queryKey: ['protocol-activity', filters, cursor],
+    queryFn: ({ signal }) => apiGet<Page>('activity?' + params, signal),
     refetchInterval: cursor ? false : 15_000,
   })
   const next = query.data?.next_cursor
-  return <section className="panel activity-panel">
-    <div className="panel-heading activity-heading">
-      <span className="section-icon"><Radio size={19} /></span>
-      <div><h2>Network activity</h2><p>Finalized Confluxia transactions across all pools</p></div>
-    </div>
+  return <section className="panel activity-panel network-activity" aria-labelledby="network-activity-title">
+    <ActivityFilters filters={filters} apply={values => { setFilters(values); setPages([]) }} />
     {query.isError && <p className="index-note" role="status">Activity unavailable. <button className="text-button" onClick={() => query.refetch()}>Retry</button></p>}
-    {query.isPending && <div className="activity-empty">Loading activity…</div>}
-    {query.data?.items.length === 0 && <div className="activity-empty">No transactions in the indexed blocks yet.</div>}
+    {query.isPending && <div className="activity-empty" role="status">Loading activity…</div>}
+    {query.data?.items.length === 0 && <div className="activity-empty" role="status">
+      <SearchX size={18} /> {filterSummary(filters) ? 'No transactions match these filters.' : 'No transactions in the indexed blocks yet.'}
+    </div>}
     <ul className="tx-list network-feed">{query.data?.items.map(item => <li key={item.tx_hash}>
-      <div><strong>{actionLabel(item)}</strong><small>{time(item.block_time)} · #{item.block_number}</small></div>
+      <div><strong>{actionLabel(item, filters)}</strong><small>{time(item.block_time)} · #{item.block_number}</small></div>
       <div><TxLink hash={item.tx_hash} /><small>{item.source === 'native' ? 'Bittensor EVM · Native' : 'Bittensor EVM'}</small></div>
       <span className={'tx-status ' + (item.successful ? 'confirmed' : 'reverted')}>{item.successful ? 'Confirmed' : 'Reverted'}</span>
     </li>)}</ul>

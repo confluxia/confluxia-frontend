@@ -41,6 +41,8 @@ The proof worker uses the [pinned websnark fork](https://github.com/tornadocash/
 
 The dedicated `/activity` page shows the protocol volume report, finalized network transactions and current wallet session. The report refreshes every 30 seconds from `/api/v1/volume`. The newest page of `/api/v1/activity` refreshes every 15 seconds. Older pages stay fixed while browsing. Vite proxies these requests through the local nginx service.
 
+Use **Apply filters** in Network activity to search by method, pool, block number, caller or withdrawal recipient. Entering a recipient selects Withdraw. Choose Other method to enter an exact contract function name. Older and Newer keep the applied filters. **Reset** clears the search and returns to the newest transactions. These filters leave the volume report and session history unchanged.
+
 Volume is the sum of successful gross deposits and withdrawals during the selected period, limited to indexed history. The start and latest block times appear below the table. Zero means no matching volume in that range. The existing on-chain pool balance is a separate measurement.
 
 ## Pages

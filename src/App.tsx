@@ -494,7 +494,7 @@ export function App() {
       <main className="page-content">
         {page === 'Account' || page === 'Transaction' ? <ExplorerPage /> : page === 'Sign' ? <SignPage address={address}
           connect={() => { connect.reset(); setModal('wallet') }} /> : page === 'Activity' ? <>
-          <WorkspaceHeader title="Activity" description="Track pool volume and review transactions from this session." />
+          <WorkspaceHeader title="Activity" description="Track pool volume, filter network transactions and review your session." />
           <PoolInsights />
         <section className="panel activity-panel" aria-labelledby="activity-title">
           <div className="panel-heading activity-heading">

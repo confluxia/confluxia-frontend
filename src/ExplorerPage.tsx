@@ -147,7 +147,8 @@ function AddressDetails({ address }: { address: Address }) {
     },
   })
   // A contract's history is what calls it or what it emits. A wallet's is what it sends.
-  const by = account.data?.contract ? 'contract' : 'sender'
+  const isPool = allPools.some(pool => pool.address.toLowerCase() === address.toLowerCase())
+  const by = isPool ? 'pool' : account.data?.contract ? 'contract' : 'caller'
   const activity = useQuery({
     queryKey: ['explorer-activity', address, by, cursor], enabled: Boolean(account.data) || account.isError,
     queryFn: ({ signal }) => apiGet<Page>(`activity?limit=15&${by}=${address}` + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),
@@ -178,7 +179,7 @@ function AddressDetails({ address }: { address: Address }) {
       <div className="panel-heading activity-heading">
         <span className="section-icon"><Activity size={20} /></span>
         <div><h2 id="history-title">Confluxia transactions</h2>
-          <p>{by === 'contract' ? 'Indexed calls and events for this contract.' : 'Indexed transactions sent by this address.'}</p>
+          <p>{by === 'caller' ? 'Indexed transactions sent by this address.' : 'Indexed calls and events for this contract.'}</p>
         </div>
       </div>
       {activity.isPending && <p className="activity-empty" role="status">Loading transactions…</p>}
