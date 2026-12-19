@@ -12,6 +12,12 @@ export function subscribeToRoute(onChange: () => void) {
 
 export const currentPath = () => window.location.pathname
 
+/** Swaps the current page's address without adding a history entry. */
+export function replacePath(path: string) {
+  window.history.replaceState(null, '', path)
+  listeners.forEach((onChange) => onChange())
+}
+
 /** Follows plain clicks on links within the app without reloading, which would disconnect pending work. */
 document.addEventListener('click', (event) => {
   if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return

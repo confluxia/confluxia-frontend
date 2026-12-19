@@ -1,16 +1,16 @@
-import { useState, useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import {
   Activity, ArrowLeft, ArrowRight, Box, CircleCheck, CircleX, Clock3, CodeXml, FileText,
   ListTree, RefreshCw, SearchX, Wallet,
 } from 'lucide-react'
-import { usePublicClient } from 'wagmi'
+import { useConnection, usePublicClient } from 'wagmi'
 import { isAddress, isHash, type Address, type Hash } from 'viem'
 import { apiGet } from './api'
 import { allPools, formatTao, protocol, testnet } from './contracts'
 import { AddressLink, CopyButton, TxLink } from './Links'
 import { WorkspaceHeader } from './ProtocolHeader'
-import { currentPath, subscribeToRoute } from './router'
+import { currentPath, replacePath, subscribeToRoute } from './router'
 
 type Event = { index: number; contract: string; name: string | null; arguments: Record<string, unknown> | null }
 type Indexed = {
@@ -203,7 +203,22 @@ function AddressDetails({ address }: { address: Address }) {
   </>
 }
 
+/** Keeps your own account page on the connected account when the wallet switches. Other addresses stay. */
+function useFollowWallet() {
+  const { address } = useConnection()
+  const previous = useRef(address)
+  useEffect(() => {
+    if (!address) return
+    const before = previous.current
+    previous.current = address
+    if (before && before !== address && currentPath().toLowerCase() === '/address/' + before.toLowerCase()) {
+      replacePath('/address/' + address)
+    }
+  }, [address])
+}
+
 export function ExplorerPage() {
+  useFollowWallet()
   const route = useSyncExternalStore(subscribeToRoute, currentPath)
   const [, kind, id = ''] = route.split('/')
   const transaction = kind === 'tx'
