@@ -487,7 +487,7 @@ export function App() {
   )
   const formActions = <>
     <div className="note-banner"><LockKeyhole size={17} /><p>{tab === 'Deposit'
-      ? <>Keep your note safe. Anyone with the note can withdraw the deposit.</>
+      ? <><strong>Keep your note safe.</strong> Anyone with the note can withdraw the deposit.</>
       : <>Your browser generates the proof locally. The signing wallet pays network gas.</>}</p></div>
     {withdrawalFeeReminder && <p className="withdrawal-fee-reminder" id="withdrawal-fee-reminder">
       Current fee {feeRateLabel} · Scheduled fee {formatFeeBps(withdrawalFeeReminder.rate)}. The fee is determined when your withdrawal executes on-chain.
@@ -543,13 +543,16 @@ export function App() {
               <path key={i} d={`M0 ${170 + i * 3} C220 ${200 - i * 7} 240 ${-100 + i * 12} 426 ${100 + i * 3} S650 ${210 - i * 7} 740 ${30 - i * 3}`} />
             ))}
           </svg>
+          <div className="hero-orbit">
+            <img src={logoUrl} width={240} height={240} alt="Confluxia Orbit" />
+          </div>
           <div className="hero-content">
             <span className="hero-tag"><ShieldCheck size={16} /> Zero-knowledge protocol</span>
             <h1 id="page-title">TAO Privacy Pools</h1>
             <p>Deposit a fixed amount of testnet TAO. Use your private note to withdraw to any EVM address.</p>
           </div>
           <div className="protocol-fee">
-            <span id="protocol-fee-title">Withdrawal fee for current pools</span>
+            <span id="protocol-fee-title">Current withdrawal fee</span>
             <output aria-labelledby="protocol-fee-title">{feeRateLabel}</output>
             {pendingFeeUpdate?.ready && <span>{formatFeeBps(pendingFeeUpdate.rate)} pending activation</span>}
           </div>
@@ -566,12 +569,13 @@ export function App() {
 
             {tab === 'Deposit' ? (
               <>
-                <div className="form-heading"><h2>Select amount</h2><p>Choose the fixed amount you want to deposit.</p></div>
+                <div className="form-heading"><h2>Deposit amount</h2><p>Choose a fixed pool denomination.</p></div>
                 <div className="denominations" aria-label="Pool denomination"
                   style={{ gridTemplateColumns: `repeat(${pools.length}, minmax(0, 1fr))` }}>
                   {pools.map((option) => (
                     <button type="button" className="denomination" key={option.amount} aria-pressed={pool.address === option.address}
                       disabled={busy} onClick={() => { setDepositPool(option); setFeedback(undefined) }}>
+                      {pool.address === option.address && <Check className="amount-check" size={15} strokeWidth={3} aria-hidden="true" />}
                       <span>{Number(option.amount).toLocaleString('en-US')}</span><small>TAO</small>
                     </button>
                   ))}
