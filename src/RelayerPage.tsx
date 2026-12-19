@@ -5,6 +5,7 @@ import { formatUnits, parseAbi, parseUnits, type Abi, type Address } from 'viem'
 import { usePublicClient } from 'wagmi'
 import { formatTao, protocol, testnet } from './contracts'
 import { post, useWalletReport, type Challenge } from './MinerReport'
+import { WorkspaceHeader } from './ProtocolHeader'
 import { useRelayInfo } from './relayInfo'
 import { RelayersPanel, alpha, capacity } from './RelayersPanel'
 
@@ -244,11 +245,11 @@ export function RelayerPage({ address, wrongChain, connect, switchNetwork, send,
     </section>
 
   return <>
-    <h1 className="workspace-title">Relayer</h1>
+    <WorkspaceHeader title="Relayer" description="Relayers submit withdrawals and pay gas on behalf of pool users." />
     {unsupported && <section className="scheduled-fee-banner" role="alert">
       <span className="section-icon"><TriangleAlert size={19} aria-hidden="true" /></span>
       <div className="scheduled-fee-copy">
-        <h2>Relayer functionality is not supported yet</h2>
+        <h2>Public relaying is unavailable</h2>
         <p>You cannot receive relay jobs at the moment.</p>
       </div>
     </section>}

@@ -219,7 +219,7 @@ export function MinerReport({ relaying, address, connect }: { relaying: boolean;
     </div>
     {address ? <WalletReport address={address} relaying={relaying} /> : <div className="admin-form admin-card">
       <p>Connect the EVM wallet that you linked to your miner hotkey with <code>confluxia link</code>.</p>
-      <button type="button" className="text-button" onClick={connect}>Connect wallet</button>
+      <button type="button" className="primary-button" onClick={connect}>Connect wallet</button>
     </div>}
   </section>
 }

@@ -4,13 +4,14 @@ import { AddressLink, TxLink } from './Links'
 import { RelayerPage, relayerActions, type RelayerCall } from './RelayerPage'
 import { RelayedWithdrawal } from './RelayedWithdrawal'
 import { SignPage } from './SignPage'
+import { orbitLogo, PoolHero, WorkspaceHeader } from './ProtocolHeader'
 import { PoolInsights } from './PoolInsights'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Activity, Users, ArrowDownToLine, ArrowUpFromLine, BookOpen, Box, Check, ChevronRight, CircleHelp, Clock3,
+  Activity, Users, ArrowDownToLine, ArrowUpFromLine, BookOpen, Box, Check, ArrowRight, Clock3, CirclePercent,
   CodeXml, Copy, Download, FileKey2, Layers3, LockKeyhole, Menu, Network, PanelLeftClose, PanelLeftOpen, Radio, ShieldCheck,
-  Wallet, X, RadioTower,
+  Wallet, X, RadioTower, RefreshCw,
 } from 'lucide-react'
 import { BaseError, ContractFunctionRevertedError, getAddress, isAddress, isAddressEqual, zeroAddress, type Hash } from 'viem'
 import { useConnect, useConnection, useConnectors, useDisconnect, usePublicClient, useSwitchChain, useWriteContract } from 'wagmi'
@@ -28,7 +29,6 @@ type Action = 'Deposit' | 'Withdraw' | 'Claim fees' | typeof feeManagerActions[k
   | typeof relayerActions[keyof typeof relayerActions]
 type Transaction = { hash: Hash; action: Action; amount: string; status: 'Submitted' | 'Confirmed' | 'Reverted' | 'Cancelled' | 'Replaced' }
 
-const logoUrl = `${import.meta.env.BASE_URL}confluxia.svg`
 const compactSidebarQuery = '(max-width: 860px)'
 const adminPath = '/admin'
 const refreshMs = 30_000
@@ -134,13 +134,14 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
   const sidebarLabel = collapsed ? 'Expand sidebar' : 'Collapse sidebar'
   const mobileMenuLabel = mobileMenuOpen ? 'Close menu' : 'Open menu'
 
+  const serviceStatus = online === undefined ? 'Checking sync status' : online ? 'Synced' : 'Data delayed or unavailable'
   const PageIcon = { Pools: Layers3, Activity, Miners: Users, Relayer: RadioTower, Admin: ShieldCheck, Sign: FileKey2, Explorer: Box }[page]
   return (
     <div className="app-shell" data-sidebar={collapsed ? 'collapsed' : 'expanded'} data-mobile-menu={mobileMenuOpen ? 'open' : 'closed'}>
       <aside className="sidebar" id="workspace-sidebar">
         <div className="sidebar-header">
           <a className="brand" href="/pools" aria-label="Confluxia home">
-            <span className="brand-icon"><img src={logoUrl} width={34} height={34} alt="" /></span>
+            <span className="brand-icon"><img src={orbitLogo} width={34} height={34} alt="" /></span>
             <span className="brand-name">Confluxia</span>
           </a>
           <button type="button" className="icon-button sidebar-toggle sidebar-toggle-desktop" title={sidebarLabel} aria-label={sidebarLabel}
@@ -153,7 +154,7 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
           </button>
         </div>
         <nav onClick={() => setMobileMenuOpen(false)} className="sidebar-nav" id="workspace-nav" aria-label="Workspace">
-          <p className="nav-label">Workspace</p>
+          <p className="nav-label">Protocol</p>
           {(['Pools', 'Activity', 'Miners', 'Relayer', 'Admin'] as const).map(label => {
             if (label === 'Admin' && !canAdmin) return null
             const Icon = { Pools: Layers3, Activity, Miners: Users, Relayer: RadioTower, Admin: ShieldCheck }[label]
@@ -161,6 +162,7 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
               href={'/' + label.toLowerCase()} aria-current={page === label ? 'page' : undefined}
               title={collapsed ? label : undefined}><Icon size={18} /><span>{label}</span></a>
           })}
+          <p className="nav-label resources">Resources</p>
           <button type="button" className="nav-item" title={collapsed ? 'Contracts' : undefined} onClick={() => open('contracts')}><CodeXml size={18} /> <span>Contracts</span></button>
           <button type="button" className="nav-item" title={collapsed ? 'Guide' : undefined} onClick={() => open('guide')}><BookOpen size={18} /> <span>Guide</span></button>
         </nav>
@@ -174,7 +176,11 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
         <header className="topbar" id="pools">
           <div className="breadcrumb"><PageIcon size={17} /> {page === 'Pools' ? 'Privacy Pools' : page}</div>
           <div className="top-actions">
-            <span className="network-badge"><span className={`status-dot ${online === true ? 'online' : online === false ? 'offline' : ''}`} /><span><span className="network-name">Bittensor </span>Testnet</span></span>
+            <span className="network-badge" title={serviceStatus}>
+              <span className={`status-dot ${online === true ? 'online' : online === false ? 'offline' : ''}`} />
+              <span><span className="network-name">Bittensor </span>Testnet</span>
+              <span className="sr-only">{serviceStatus}</span>
+            </span>
             <ThemeToggle />
             <button type="button" className="wallet-button" onClick={showWallet}><Wallet size={17} /> {address ? shortHex(address) : 'Connect Wallet'}</button>
           </div>
@@ -440,12 +446,10 @@ export function App() {
     }
   } : withdraw
 
-  const statsDisplay = (value?: string) => {
-    if (poolStates.isError || network.isError) return 'Unavailable'
-    return poolStates.data ? value ?? 'Unavailable' : 'Loading…'
-  }
-  const poolState = findPool(poolStates.data, pool)
+  const poolState = poolStates.isError || network.isError ? undefined : findPool(poolStates.data, pool)
   const poolBalance = poolState?.balance
+  const statsUnavailable = network.isError || poolStates.isError || (poolStates.isSuccess && poolBalance === undefined)
+  const missingStat = <span className="missing-stat">{statsUnavailable ? 'Unavailable' : 'Loading…'}</span>
   const feeRateLabel = feeStatusError ? 'Unavailable' : currentFee ? formatFeeBps(currentFee.rate) : 'Loading…'
   const relayerFeedback = feedback && Object.values<string>(relayerActions).includes(feedback.action) ? feedback : undefined
   const adminFeedback = feedback?.action === 'Deposit' || feedback?.action === 'Withdraw' || relayerFeedback ? undefined : feedback
@@ -479,16 +483,18 @@ export function App() {
           withdrawalFormVersion.current += 1
           setRecipient(event.target.value)
         }} />
-      <label className="checkbox-label">
+      <label className="checkbox-label relay-choice">
+        <RadioTower size={19} aria-hidden="true" />
+        <span><strong>Use a relayer</strong><small>Withdraw without connecting a wallet or paying gas directly.</small></span>
         <input type="checkbox" checked={useRelayer} disabled={busy} onChange={(event) => setUseRelayer(event.target.checked)} />
-        <span><span aria-hidden="true">🚀 </span>Use a relayer (no wallet or gas needed)</span>
       </label>
+      {!withdrawalFeeReminder && <p className="inline-fee">Protocol withdrawal fee <strong>{feeRateLabel}</strong></p>}
     </div>
   )
   const formActions = <>
     <div className="note-banner"><LockKeyhole size={17} /><p>{tab === 'Deposit'
-      ? <><strong>Keep your note safe.</strong> Anyone with the note can withdraw the deposit.</>
-      : <>Your browser generates the proof locally. The signing wallet pays network gas.</>}</p></div>
+      ? <><strong>Keep your note private</strong>Anyone with the note can withdraw your TAO.</>
+      : <><strong>Your note stays in this browser</strong>Your browser generates the proof locally. Your signing wallet pays gas.</>}</p></div>
     {withdrawalFeeReminder && <p className="withdrawal-fee-reminder" id="withdrawal-fee-reminder">
       Current fee {feeRateLabel} · Scheduled fee {formatFeeBps(withdrawalFeeReminder.rate)}. The fee is determined when your withdrawal executes on-chain.
     </p>}
@@ -509,7 +515,7 @@ export function App() {
       <main className="page-content">
         {page === 'Explorer' ? <ExplorerPage /> : page === 'Sign' ? <SignPage address={address}
           connect={() => { connect.reset(); setModal('wallet') }} /> : page === 'Activity' ? <>
-          <h1 className="workspace-title">Activity</h1>
+          <WorkspaceHeader title="Activity" description="Track pool volume and review transactions from this session." />
           <PoolInsights />
         <section className="panel activity-panel" aria-labelledby="activity-title">
           <div className="panel-heading activity-heading">
@@ -537,30 +543,11 @@ export function App() {
         ) : <>
         {currentFee?.pending && <ScheduledFeeBanner rate={currentFee.rate} pending={currentFee.pending}
           busy={busy || switchChain.isPending} openWithdrawal={openWithdrawal} />}
-        <section className="hero" aria-labelledby="page-title">
-          <svg className="hero-art" aria-hidden="true" viewBox="0 0 720 220" preserveAspectRatio="none">
-            {Array.from({ length: 30 }, (_, i) => (
-              <path key={i} d={`M0 ${170 + i * 3} C220 ${200 - i * 7} 240 ${-100 + i * 12} 426 ${100 + i * 3} S650 ${210 - i * 7} 740 ${30 - i * 3}`} />
-            ))}
-          </svg>
-          <div className="hero-orbit">
-            <img src={logoUrl} width={240} height={240} alt="Confluxia Orbit" />
-          </div>
-          <div className="hero-content">
-            <span className="hero-tag"><ShieldCheck size={16} /> Zero-knowledge protocol</span>
-            <h1 id="page-title">TAO Privacy Pools</h1>
-            <p>Deposit a fixed amount of testnet TAO. Use your private note to withdraw to any EVM address.</p>
-          </div>
-          <div className="protocol-fee">
-            <span id="protocol-fee-title">Current withdrawal fee</span>
-            <output aria-labelledby="protocol-fee-title">{feeRateLabel}</output>
-            {pendingFeeUpdate?.ready && <span>{formatFeeBps(pendingFeeUpdate.rate)} pending activation</span>}
-          </div>
-        </section>
+        <PoolHero openGuide={() => setModal('guide')} />
 
-        <div className="workspace-grid">
+        <div className="workspace-grid" data-action={tab}>
           <section className="panel transaction-panel" aria-label="Pool transaction">
-            <div className="segmented" aria-label="Transaction type">
+            <div className="transaction-tabs" role="group" aria-label="Transaction type">
               {(['Deposit', 'Withdraw'] as const).map((item) => {
                 const Icon = item === 'Deposit' ? ArrowDownToLine : ArrowUpFromLine
                 return <button key={item} type="button" aria-pressed={tab === item} onClick={() => { setTab(item); setFeedback(undefined) }} disabled={busy}><Icon size={17} /> {item}</button>
@@ -569,8 +556,8 @@ export function App() {
 
             {tab === 'Deposit' ? (
               <>
-                <div className="form-heading"><h2>Deposit amount</h2><p>Choose a fixed pool denomination.</p></div>
-                <div className="denominations" aria-label="Pool denomination"
+                <h2 className="amount-heading" id="amount-title">Select deposit amount</h2>
+                <div className="denominations" role="group" aria-labelledby="amount-title"
                   style={{ gridTemplateColumns: `repeat(${pools.length}, minmax(0, 1fr))` }}>
                   {pools.map((option) => (
                     <button type="button" className="denomination" key={option.amount} aria-pressed={pool.address === option.address}
@@ -595,35 +582,57 @@ export function App() {
             </> : formActions}
           </section>
 
-          <div className="pool-column">
-            <section className="panel details-panel" aria-labelledby="pool-title">
-              <div className="panel-heading">
-                <span className="section-icon"><Layers3 size={19} /></span>
-                <div><h2 id="pool-title">Pool Overview</h2><p>{Number(pool.amount).toLocaleString('en-US')} TAO pool</p></div>
+          <section className="panel details-panel" aria-labelledby="pool-title">
+            <div className="overview-heading">
+              <Layers3 size={20} aria-hidden="true" />
+              <h2 id="pool-title">Pool overview</h2>
+              <span className="pool-tag">{Number(pool.amount).toLocaleString('en-US')} TAO</span>
+            </div>
+            <dl className="metrics" aria-live="polite">
+              <div>
+                <dt>Pool balance</dt>
+                <dd>{poolBalance === undefined ? missingStat : <>{formatTao(poolBalance)} <small>TAO</small></>}</dd>
               </div>
-              <dl className="metrics">
-                <div>
-                  <dt>Pool balance</dt>
-                  <dd>{statsDisplay(poolBalance === undefined ? undefined : `${formatTao(poolBalance)} TAO`)}</dd>
-                </div>
-                <div><dt>Total deposits</dt><dd>{statsDisplay(poolState && new Intl.NumberFormat('en-US').format(poolState.deposits))}</dd></div>
-              </dl>
-              <div className="address-strip">
-                <div><span>Pool contract</span><AddressLink address={pool.address} /></div>
-                <CopyButton key={pool.address} value={pool.address} label="Copy pool address" />
+              <div>
+                <dt>Total deposits</dt>
+                <dd>{poolState ? poolState.deposits.toLocaleString('en-US') : missingStat}</dd>
               </div>
-            </section>
-
-            <button type="button" className="guide-card" onClick={() => setModal('guide')}>
-              <span className="section-icon subtle"><CircleHelp size={19} /></span>
-              <span><strong>How it works</strong><small>Deposit, save your note, then withdraw.</small></span>
-              <ChevronRight size={17} className="guide-chevron" />
-            </button>
-          </div>
+            </dl>
+            <dl className="pool-rows">
+              <div>
+                <dt id="protocol-fee-title"><CirclePercent size={17} />Withdrawal fee</dt>
+                <dd><output aria-labelledby="protocol-fee-title">{feeRateLabel}</output>
+                  {pendingFeeUpdate?.ready && <small>{formatFeeBps(pendingFeeUpdate.rate)} pending activation</small>}
+                </dd>
+              </div>
+              <div>
+                <dt><CodeXml size={17} />Pool contract</dt>
+                <dd>
+                  <AddressLink address={pool.address} />
+                  <CopyButton key={pool.address} value={pool.address} label="Copy pool address" />
+                </dd>
+              </div>
+            </dl>
+            {statsUnavailable || manager.isError ? (
+              <button type="button" className="overview-action"
+                disabled={network.isFetching || poolStates.isFetching || manager.isFetching}
+                onClick={() => { void network.refetch(); void poolStates.refetch(); void manager.refetch() }}>
+                <RefreshCw size={16} /> Retry loading pool data
+              </button>
+            ) : (
+              <a className="overview-action" href="/activity">
+                <Activity size={17} /> View network activity <ArrowRight size={16} />
+              </a>
+            )}
+          </section>
         </div>
         </>}
 
-        <footer className="page-footer"><Radio size={14} /> Testnet transactions use test TAO.</footer>
+        <footer className="page-footer">
+          <span><Radio size={15} /> Testnet transactions use test TAO.</span>
+          {page === 'Pools' && ready && poolStates.data && !poolStates.isError &&
+            <span><Box size={14} /> Finalized block #{poolStates.data.blockNumber.toLocaleString('en-US')}</span>}
+        </footer>
       </main>
 
       {modal === 'wallet' && <Dialog title={address ? 'Connected Wallet' : 'Connect Wallet'} close={close}>
@@ -679,7 +688,7 @@ export function App() {
         <ol className="guide-steps">
           <li><span className="section-icon"><ArrowDownToLine size={18} /></span><div><strong>Choose a pool and deposit</strong><p>Connect a funded EVM wallet on Bittensor Testnet and select a TAO denomination.</p></div></li>
           <li><span className="section-icon"><FileKey2 size={18} /></span><div><strong>Save the private note</strong><p>Download or copy it before confirming the deposit. Anyone with this note can withdraw the funds.</p></div></li>
-          <li><span className="section-icon"><ArrowUpFromLine size={18} /></span><div><strong>Withdraw to an EVM address</strong><p>Enter the note and a recipient. Your browser generates the proof and your signing wallet pays the gas. The protocol may deduct a withdrawal fee.</p></div></li>
+          <li><span className="section-icon"><ArrowUpFromLine size={18} /></span><div><strong>Withdraw to an EVM address</strong><p>Enter the note and a recipient. Your browser generates the proof. Sign with your wallet and pay gas, or use a relayer for a fee. The protocol may also deduct a withdrawal fee.</p></div></li>
           <li><span className="section-icon"><Box size={18} /></span><div><strong>On-chain visibility</strong><p>The deposit sender, withdrawal sender and recipient are public. Using the deposit wallet to sign the withdrawal can link both transactions.</p></div></li>
         </ol>
       </Dialog>}
