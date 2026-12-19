@@ -1,10 +1,15 @@
 import { useState, useSyncExternalStore, type ReactNode } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import {
+  Activity, ArrowLeft, ArrowRight, Box, CircleCheck, CircleX, Clock3, CodeXml, FileText,
+  ListTree, RefreshCw, SearchX, Wallet,
+} from 'lucide-react'
 import { usePublicClient } from 'wagmi'
 import { isAddress, isHash, type Address, type Hash } from 'viem'
 import { apiGet } from './api'
 import { allPools, formatTao, protocol, testnet } from './contracts'
-import { AddressLink, TxLink } from './Links'
+import { AddressLink, CopyButton, TxLink } from './Links'
+import { WorkspaceHeader } from './ProtocolHeader'
 import { currentPath, subscribeToRoute } from './router'
 
 type Event = { index: number; contract: string; name: string | null; arguments: Record<string, unknown> | null }
@@ -26,14 +31,41 @@ function label(address: string) {
   return known[lower]
 }
 
-function Party({ address }: { address: string }) {
-  const name = label(address)
-  return <><AddressLink address={address} full />{name && <span className="tx-status">{name}</span>}</>
+function Identifier({ value, label, link = false }: { value: string; label: string; link?: boolean }) {
+  return <span className="identifier">
+    {link ? <AddressLink address={value} full /> : <code>{value}</code>}
+    <CopyButton value={value} label={`Copy ${label}`} />
+  </span>
 }
 
-/** Addresses and hashes inside event arguments become links too. */
-function value(raw: unknown): ReactNode {
-  if (typeof raw === 'string' && isAddress(raw, { strict: false })) return <AddressLink address={raw} />
+function Party({ address }: { address: string }) {
+  const name = label(address)
+  return <><Identifier value={address} label="address" link />{name && <span className="tx-status">{name}</span>}</>
+}
+
+function Status({ successful }: { successful?: boolean }) {
+  if (successful === undefined) return <span className="tx-status"><Clock3 size={14} /> Pending</span>
+  return successful
+    ? <span className="tx-status confirmed"><CircleCheck size={14} /> Confirmed</span>
+    : <span className="tx-status reverted"><CircleX size={14} /> Reverted</span>
+}
+
+function Block({ number, time }: { number: number | bigint; time?: string }) {
+  return <><span>#{number.toLocaleString('en-US')}</span>
+    {time && <time dateTime={time}>{new Date(time).toLocaleString()}</time>}</>
+}
+
+function Retry({ refresh, busy }: { refresh: () => void; busy: boolean }) {
+  return <button type="button" className="text-button retry" disabled={busy} onClick={refresh}>
+    <RefreshCw size={14} /> {busy ? 'Retrying…' : 'Retry'}
+  </button>
+}
+
+function eventValue(name: string, raw: unknown): ReactNode {
+  if (typeof raw === 'string') {
+    if (isAddress(raw, { strict: false })) return <Party address={raw} />
+    if (isHash(raw)) return <Identifier value={raw} label={name} />
+  }
   return typeof raw === 'object' ? JSON.stringify(raw) : String(raw)
 }
 
@@ -53,31 +85,53 @@ function Transaction({ hash }: { hash: Hash }) {
       return indexed || tx ? { indexed, tx, receipt } : null
     },
   })
-  const data = query.data
-  if (query.isPending) return <p className="activity-empty">Loading transaction…</p>
-  if (!data) return <p className="activity-empty">Not found. It may be pending, or older than the node keeps and not a Confluxia transaction.</p>
-  const { indexed, tx, receipt } = data
-  const from = indexed?.sender ?? tx!.from
-  const to = indexed ? indexed.destination ?? indexed.created_contract : tx!.to ?? receipt?.contractAddress
+  const { indexed, tx, receipt } = query.data ?? {}
   const successful = indexed?.successful ?? (receipt ? receipt.status === 'success' : undefined)
   const block = indexed?.block_number ?? tx?.blockNumber
+  const to = indexed ? indexed.destination ?? indexed.created_contract : tx?.to ?? receipt?.contractAddress
   const fee = receipt ? receipt.gasUsed * receipt.effectiveGasPrice : indexed?.gas_cost_wei ? BigInt(indexed.gas_cost_wei) : undefined
+  const events = indexed?.events ?? []
+
   return <>
-    <Rows rows={[
-      ['Status', successful === undefined ? 'Pending'
-        : <span className={'tx-status ' + (successful ? 'confirmed' : 'reverted')}>{successful ? 'Confirmed' : 'Reverted'}</span>],
-      ['Block', block ? `#${block}${indexed ? ' · ' + new Date(indexed.block_time).toLocaleString() : ''}` : '—'],
-      ['From', <Party address={from} />],
-      ['To', to ? <Party address={to} /> : '—'],
-      ['Value', formatTao(indexed ? BigInt(indexed.value_wei) : tx!.value) + ' TAO'],
-      ['Gas fee', fee === undefined ? '—' : formatTao(fee) + ' TAO'],
-      ...(indexed?.method ? [['Method', indexed.method] as [string, ReactNode]] : []),
-    ]} />
-    {indexed?.events?.map((event) => <div className="explorer-event" key={event.index}>
-      <strong>{event.name ?? 'Event'}</strong>
-      <Rows rows={[['Contract', <Party address={event.contract} />],
-        ...Object.entries(event.arguments ?? {}).map(([name, raw]) => [name, value(raw)] as [string, ReactNode])]} />
-    </div>)}
+    <section className="panel explorer" aria-labelledby="hash-title">
+      <div className="record-heading">
+        <span className="section-icon"><FileText size={20} /></span>
+        <div className="record-identity">
+          <h2 id="hash-title">Transaction hash</h2>
+          <Identifier value={hash} label="transaction hash" />
+        </div>
+        {query.data && <Status successful={successful} />}
+      </div>
+      {query.isPending ? <p className="activity-empty" role="status">Loading transaction…</p>
+        : !indexed && !tx ? <div className="record-empty" role="status">
+          <SearchX size={24} />
+          <strong>Transaction unavailable</strong>
+          <p>It may still be pending or outside the node’s recent history.</p>
+          <Retry refresh={() => void query.refetch()} busy={query.isFetching} />
+        </div> : <>
+          <dl className="record-metrics">
+            <div><dt>Value</dt><dd>{formatTao(indexed ? BigInt(indexed.value_wei) : tx!.value)} <small>TAO</small></dd></div>
+            <div><dt>Gas fee</dt><dd>{fee === undefined ? '—' : <>{formatTao(fee)} <small>TAO</small></>}</dd></div>
+            <div><dt>Block</dt><dd>{block == null ? '—' : <Block number={block} time={indexed?.block_time} />}</dd></div>
+          </dl>
+          <Rows rows={[
+            ['From', <Party address={indexed ? indexed.sender : tx!.from} />],
+            ['To', to ? <Party address={to} /> : '—'],
+            ...(indexed?.method ? [['Method', <code>{indexed.method}</code>] as [string, ReactNode]] : []),
+          ]} />
+        </>}
+    </section>
+    {events.length > 0 && <section className="panel activity-panel explorer" aria-labelledby="events-title">
+      <div className="panel-heading activity-heading">
+        <span className="section-icon"><ListTree size={20} /></span>
+        <h2 id="events-title">Event log</h2><span className="pool-tag">{events.length}</span>
+      </div>
+      {events.map((event) => <article className="explorer-event" key={event.index}>
+        <h3><span>#{event.index}</span> {event.name ?? 'Event'}</h3>
+        <Rows rows={[['Contract', <Party address={event.contract} />],
+          ...Object.entries(event.arguments ?? {}).map(([name, raw]) => [name, eventValue(name, raw)] as [string, ReactNode])]} />
+      </article>)}
+    </section>}
   </>
 }
 
@@ -99,39 +153,69 @@ function AddressDetails({ address }: { address: Address }) {
     queryFn: ({ signal }) => apiGet<Page>(`activity?limit=15&${by}=${address}` + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),
   })
   const next = activity.data?.next_cursor
+  const name = label(address)
+  const contract = name || account.data?.contract
   return <>
-    <Rows rows={[
-      ['Address', <code className="chain-link">{address}</code>],
-      ['Type', label(address) ?? (account.data ? account.data.contract ? 'Contract' : 'Wallet' : '…')],
-      ['Balance', account.data ? formatTao(account.data.balance) + ' TAO' : account.isError ? 'Unavailable' : 'Loading…'],
-    ]} />
-    <h3 className="report-title">Confluxia transactions</h3>
-    {activity.isError && <p className="index-note" role="status">Could not load the history. <button className="text-button" onClick={() => void activity.refetch()}>Retry</button></p>}
-    {activity.data?.items.length === 0 && <p className="activity-empty">None in the indexed blocks.</p>}
-    <ul className="tx-list network-feed">{activity.data?.items.map((item) => <li key={item.tx_hash}>
-      <div><strong>{item.events?.find((event) => event.name)?.name ?? item.method ?? 'Contract call'}</strong>
-        <small>{new Date(item.block_time).toLocaleString()} · #{item.block_number}</small></div>
-      <div><TxLink hash={item.tx_hash} /></div>
-      <span className={'tx-status ' + (item.successful ? 'confirmed' : 'reverted')}>{item.successful ? 'Confirmed' : 'Reverted'}</span>
-    </li>)}</ul>
-    {(cursor || next) && <div className="feed-nav">
-      {cursor && <button className="text-button" onClick={() => setCursors(cursors.slice(0, -1))}>Newer</button>}
-      {next && <button className="text-button" onClick={() => setCursors([...cursors, next])}>Older</button>}
-    </div>}
+    <section className="panel explorer" aria-labelledby="address-title">
+      <div className="record-heading">
+        <span className="section-icon">{contract ? <CodeXml size={21} /> : account.data ? <Wallet size={20} /> : <Box size={20} />}</span>
+        <div className="record-identity">
+          <h2 id="address-title">{contract ? 'Contract address' : account.data ? 'Wallet address' : 'Address'}
+            {name && <span className="pool-tag">{name}</span>}
+          </h2>
+          <Identifier value={address} label="account address" />
+        </div>
+        <div className="account-balance">
+          <span>Balance</span>
+          {account.data ? <strong>{formatTao(account.data.balance)} <small>TAO</small></strong>
+            : account.isError ? <span>Unavailable <Retry refresh={() => void account.refetch()} busy={account.isFetching} /></span>
+            : <span role="status">Loading…</span>}
+        </div>
+      </div>
+    </section>
+
+    <section className="panel activity-panel explorer" aria-labelledby="history-title">
+      <div className="panel-heading activity-heading">
+        <span className="section-icon"><Activity size={20} /></span>
+        <div><h2 id="history-title">Confluxia transactions</h2>
+          <p>{by === 'contract' ? 'Indexed calls and events for this contract.' : 'Indexed transactions sent by this address.'}</p>
+        </div>
+      </div>
+      {activity.isPending && <p className="activity-empty" role="status">Loading transactions…</p>}
+      {activity.isError && <p className="activity-empty" role="status">Could not load history.
+        <Retry refresh={() => void activity.refetch()} busy={activity.isFetching} /></p>}
+      {activity.data?.items.length === 0 && <p className="activity-empty"><Clock3 size={18} /> No transactions in the indexed blocks.</p>}
+      {Boolean(activity.data?.items.length) && <table className="history-table" aria-labelledby="history-title">
+        <thead><tr><th>Action</th><th>Transaction hash</th><th>Block</th><th>Status</th></tr></thead>
+        <tbody>{activity.data?.items.map((item) => <tr key={item.tx_hash}>
+          <th scope="row">{item.events?.find((event) => event.name)?.name ?? item.method ?? 'Contract call'}</th>
+          <td><div className="tx-hash"><TxLink hash={item.tx_hash} /><CopyButton value={item.tx_hash} label="Copy transaction hash" /></div></td>
+          <td><Block number={item.block_number} time={item.block_time} /></td>
+          <td><Status successful={item.successful} /></td>
+        </tr>)}</tbody>
+      </table>}
+      {(cursor || next) && <div className="feed-nav">
+        {cursor && <button className="text-button" onClick={() => setCursors(cursors.slice(0, -1))}><ArrowLeft size={14} /> Newer</button>}
+        {next && <button className="text-button" onClick={() => setCursors([...cursors, next])}>Older <ArrowRight size={14} /></button>}
+      </div>}
+    </section>
   </>
 }
 
 export function ExplorerPage() {
   const route = useSyncExternalStore(subscribeToRoute, currentPath)
   const [, kind, id = ''] = route.split('/')
-  const hash = kind === 'tx' && isHash(id) ? id : undefined
-  const address = kind === 'address' && isAddress(id, { strict: false }) ? id : undefined
+  const transaction = kind === 'tx'
   return <>
-    <h1 className="workspace-title">{kind === 'tx' ? 'Transaction' : 'Address'}</h1>
-    <section className="panel explorer">
-      {hash ? <><p className="explorer-id"><code>{hash}</code></p><Transaction key={hash} hash={hash} /></>
-        : address ? <AddressDetails key={address} address={address} />
-        : <p className="activity-empty">This is not a valid address or transaction hash.</p>}
-    </section>
+    <WorkspaceHeader title={transaction ? 'Transaction' : 'Account'}
+      description={transaction ? 'Execution details and events on Bittensor EVM Testnet.' : 'Balance and Confluxia activity on Bittensor EVM Testnet.'} />
+    {transaction && isHash(id) ? <Transaction key={id} hash={id} />
+      : kind === 'address' && isAddress(id, { strict: false }) ? <AddressDetails key={id} address={id} />
+      : <section className="panel record-empty" role="alert">
+        <SearchX size={26} />
+        <h2>Invalid {transaction ? 'transaction hash' : 'address'}</h2>
+        <p>Check that the link includes the full {transaction ? 'transaction hash' : 'EVM address'}.</p>
+        <a className="secondary-button" href="/activity">View network activity <ArrowRight size={16} /></a>
+      </section>}
   </>
 }

@@ -1,6 +1,6 @@
 import { MinersPage } from './MinersPage'
 import { ExplorerPage } from './ExplorerPage'
-import { AddressLink, TxLink } from './Links'
+import { AddressLink, CopyButton, TxLink } from './Links'
 import { RelayerPage, relayerActions, type RelayerCall } from './RelayerPage'
 import { RelayedWithdrawal } from './RelayedWithdrawal'
 import { SignPage } from './SignPage'
@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity, Users, ArrowDownToLine, ArrowUpFromLine, BookOpen, Box, Check, ArrowRight, Clock3, CirclePercent,
-  CodeXml, Copy, Download, FileKey2, Layers3, LockKeyhole, Menu, Network, PanelLeftClose, PanelLeftOpen, Radio, ShieldCheck,
+  CodeXml, Download, FileKey2, Layers3, LockKeyhole, Menu, Network, PanelLeftClose, PanelLeftOpen, Radio, ShieldCheck,
   Wallet, X, RadioTower, RefreshCw,
 } from 'lucide-react'
 import { BaseError, ContractFunctionRevertedError, getAddress, isAddress, isAddressEqual, zeroAddress, type Hash } from 'viem'
@@ -46,7 +46,8 @@ function sidebarViewportIsCompact() {
 function currentPage() {
   const path = currentPath()
   if (path === '/sign') return 'Sign'
-  if (/^\/(tx|address)\//.test(path)) return 'Explorer'
+  if (path.startsWith('/tx/')) return 'Transaction'
+  if (path.startsWith('/address/')) return 'Account'
   switch (path) {
     case adminPath: return 'Admin'
     case '/activity': return 'Activity'
@@ -68,30 +69,7 @@ function errorMessage(error: unknown) {
   return error instanceof Error ? error.message : 'The request could not be completed.'
 }
 
-function CopyButton({ value, label = 'Copy' }: { value: string; label?: string }) {
-  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
-  useEffect(() => {
-    if (state === 'idle') return
-    const timer = window.setTimeout(() => setState('idle'), 1800)
-    return () => window.clearTimeout(timer)
-  }, [state])
-
-  return (
-    <button type="button" className="icon-button copy-button" title={label} aria-label={label} onClick={async () => {
-      try {
-        await navigator.clipboard.writeText(value)
-        setState('copied')
-      } catch {
-        setState('failed')
-      }
-    }}>
-      {state === 'copied' ? <Check size={15} /> : <Copy size={15} />}
-      <span className="sr-only" role="status">{state === 'copied' ? 'Copied' : state === 'failed' ? 'Clipboard unavailable' : ''}</span>
-    </button>
-  )
-}
-
-function Dialog({ title, children, close }: { title: string; children: ReactNode; close: () => void }) {
+function Dialog({ title, icon, children, close }: { title: string; icon: ReactNode; children: ReactNode; close: () => void }) {
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => {
     const element = ref.current
@@ -102,6 +80,7 @@ function Dialog({ title, children, close }: { title: string; children: ReactNode
   return (
     <dialog ref={ref} className="dialog" aria-labelledby="dialog-title" onCancel={(event) => { event.preventDefault(); close() }}>
       <div className="dialog-heading">
+        <span className="section-icon">{icon}</span>
         <h2 id="dialog-title">{title}</h2>
         <button type="button" className="icon-button" onClick={close} aria-label="Close dialog"><X size={19} /></button>
       </div>
@@ -135,7 +114,7 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
   const mobileMenuLabel = mobileMenuOpen ? 'Close menu' : 'Open menu'
 
   const serviceStatus = online === undefined ? 'Checking sync status' : online ? 'Synced' : 'Data delayed or unavailable'
-  const PageIcon = { Pools: Layers3, Activity, Miners: Users, Relayer: RadioTower, Admin: ShieldCheck, Sign: FileKey2, Explorer: Box }[page]
+  const PageIcon = { Pools: Layers3, Activity, Miners: Users, Relayer: RadioTower, Admin: ShieldCheck, Sign: FileKey2, Transaction: Box, Account: Wallet }[page]
   return (
     <div className="app-shell" data-sidebar={collapsed ? 'collapsed' : 'expanded'} data-mobile-menu={mobileMenuOpen ? 'open' : 'closed'}>
       <aside className="sidebar" id="workspace-sidebar">
@@ -513,7 +492,7 @@ export function App() {
     <AppShell open={setModal} address={address} showWallet={() => { connect.reset(); setModal('wallet') }} canAdmin={Boolean(adminOwner)} page={page}
       online={network.isError ? false : network.data?.synced}>
       <main className="page-content">
-        {page === 'Explorer' ? <ExplorerPage /> : page === 'Sign' ? <SignPage address={address}
+        {page === 'Account' || page === 'Transaction' ? <ExplorerPage /> : page === 'Sign' ? <SignPage address={address}
           connect={() => { connect.reset(); setModal('wallet') }} /> : page === 'Activity' ? <>
           <WorkspaceHeader title="Activity" description="Track pool volume and review transactions from this session." />
           <PoolInsights />
@@ -635,10 +614,10 @@ export function App() {
         </footer>
       </main>
 
-      {modal === 'wallet' && <Dialog title={address ? 'Connected Wallet' : 'Connect Wallet'} close={close}>
+      {modal === 'wallet' && <Dialog icon={<Wallet size={19} aria-hidden="true" />} title={address ? 'Connected Wallet' : 'Connect Wallet'} close={close}>
         {address ? <>
           <p>{wrongChain ? 'Switch your wallet to Bittensor EVM Testnet to use the pools.' : 'Your wallet is connected to Bittensor EVM Testnet.'}</p>
-          <div className="contract-row"><AddressLink address={address} full /><CopyButton value={address} label="Copy wallet address" /></div>
+          <div className="contract-row"><div><strong>View account</strong><AddressLink address={address} full /></div><CopyButton value={address} label="Copy wallet address" /></div>
           <div className="dialog-actions">
             {wrongChain && <button className="primary-button" onClick={() => void switchNetwork()} disabled={switchChain.isPending}>{switchChain.isPending ? 'Switching…' : 'Switch Network'}</button>}
             <button className="secondary-button" onClick={() => { disconnect.mutate({}); close() }}>Disconnect</button>
@@ -657,7 +636,7 @@ export function App() {
         </>}
       </Dialog>}
 
-      {modal === 'note' && note && <Dialog title="Save your withdrawal note" close={close}>
+      {modal === 'note' && note && <Dialog icon={<FileKey2 size={19} aria-hidden="true" />} title="Save your withdrawal note" close={close}>
         <p>Keep this note somewhere private. It is the only way to withdraw this {note.pool.amount} TAO deposit.</p>
         <div className="note-value"><code>{note.text}</code><CopyButton value={note.text} label="Copy withdrawal note" /></div>
         <button className="secondary-button" type="button" onClick={() => downloadNote(note.text)}><Download size={16} /> Download note</button>
@@ -666,7 +645,7 @@ export function App() {
         {mainFeedback && <p className={`feedback ${mainFeedback.error ? 'error' : ''}`} role="status">{mainFeedback.text}</p>}
       </Dialog>}
 
-      {modal === 'contracts' && <Dialog title="Testnet Contracts" close={close}>
+      {modal === 'contracts' && <Dialog icon={<CodeXml size={19} aria-hidden="true" />} title="Testnet Contracts" close={close}>
         <p>Bittensor EVM Testnet · Chain {testnet.id}</p>
         <div className="contract-registry">
           {[...allPools.map((entry) => [`${entry.amount} TAO pool${'retired' in entry && entry.retired ? ' (retired)' : ''}`, entry.address]), ['Groth16 verifier', protocol.verifier], ['MiMC hasher', protocol.hasher], ['Confluxia Fee Manager', protocol.feeManager], ['Upgrade timelock', protocol.timelock]].map(([label, contract]) => (
@@ -684,7 +663,7 @@ export function App() {
         {!manager.data && <p>{manager.isError || network.isError ? 'Treasury data is unavailable.' : 'Loading treasury data…'}</p>}
       </Dialog>}
 
-      {modal === 'guide' && <Dialog title="How it works" close={close}>
+      {modal === 'guide' && <Dialog icon={<BookOpen size={19} aria-hidden="true" />} title="How it works" close={close}>
         <ol className="guide-steps">
           <li><span className="section-icon"><ArrowDownToLine size={18} /></span><div><strong>Choose a pool and deposit</strong><p>Connect a funded EVM wallet on Bittensor Testnet and select a TAO denomination.</p></div></li>
           <li><span className="section-icon"><FileKey2 size={18} /></span><div><strong>Save the private note</strong><p>Download or copy it before confirming the deposit. Anyone with this note can withdraw the funds.</p></div></li>

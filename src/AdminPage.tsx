@@ -8,7 +8,8 @@ import { AdminRelaying } from './AdminRelaying'
 import { AdminRewards } from './AdminRewards'
 import { AdminValidators } from './AdminValidators'
 import { DelegateSection, FrozenSection, RolesSection, SurplusSection, WindDownSection } from './AdminRelayerSections'
-import { AddressLink } from './Links'
+import { AddressLink, CopyButton } from './Links'
+import { WorkspaceHeader } from './ProtocolHeader'
 
 export const feeManagerActions = {
   setExitDelay: 'Exit delay update',
@@ -108,13 +109,14 @@ export function AdminPage({ owner, manager, unavailable, feeRateLabel, operation
 
   return (
     <>
-      <section className="panel admin-heading" aria-labelledby="admin-title">
-        <div className="panel-heading">
-          <span className="section-icon"><ShieldCheck size={21} aria-hidden="true" /></span>
-          <div><h1 id="admin-title">Admin</h1><p>Manage Confluxia’s fees, roles and relayer staking on Bittensor Testnet.</p></div>
-        </div>
-        <div className="admin-address"><span>Fee manager</span><AddressLink address={protocol.feeManager} full /></div>
-      </section>
+      <WorkspaceHeader title="Admin" description="Manage fees, rewards, relayer staking and access on Bittensor Testnet." />
+      <div className="panel admin-manager">
+        <span><ShieldCheck size={18} /> Fee manager</span>
+        <span className="identifier">
+          <AddressLink address={protocol.feeManager} full />
+          <CopyButton value={protocol.feeManager} label="Copy fee manager address" />
+        </span>
+      </div>
 
       {(operation || feedback) && <p className={`admin-feedback ${feedback?.error && !operation ? 'error' : ''}`}
         role={feedback?.error && !operation ? 'alert' : 'status'}>{operation || feedback?.text}</p>}

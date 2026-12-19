@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { FileKey2 } from 'lucide-react'
+import { FileKey2, Link2Off, Wallet } from 'lucide-react'
 import { isAddress, isAddressEqual, type Address } from 'viem'
 import { useSignMessage } from 'wagmi'
 import { shortHex } from './contracts'
 import { AddressLink } from './Links'
+import { WorkspaceHeader } from './ProtocolHeader'
 
 /** Only these Confluxia messages can be signed here, so that a crafted link cannot ask for anything else. */
 const allowedActions = ['attach_address']
@@ -42,35 +43,45 @@ export function SignPage({ address, connect }: { address?: Address; connect: () 
   }
 
   return <>
-    <section className="panel admin-heading" aria-labelledby="sign-title">
-      <div className="panel-heading">
-        <span className="section-icon"><FileKey2 size={21} aria-hidden="true" /></span>
-        <div><h1 id="sign-title">Sign a link message</h1>
-          <p>Prove that you own an EVM address so that the miner CLI can link it to your hotkey. The signature costs no gas and sends no transaction.</p></div>
-      </div>
-    </section>
-    <section className="panel admin-card">
-      {!details ? <p className="feedback error" role="alert">This link has no valid Confluxia message to sign.
-        Run <code>confluxia link --evm 0x…</code> again and open the link it prints.</p> : <>
-        <div className="admin-address"><span>Address to prove</span><AddressLink address={details.address} full /></div>
-        <div className="admin-address"><span>Hotkey to link</span><code>{details.hotkey}</code></div>
-        <p>Sign only if you started this link from your own terminal. This exact message will be signed:</p>
-        <pre className="challenge">{message}</pre>
-        {expired && <p className="feedback error" role="alert">This message has expired. Run <code>confluxia link</code> again.</p>}
-        {!address && <button type="button" className="primary-button" onClick={connect}>Connect wallet</button>}
-        {wrongWallet && <p className="feedback error" role="alert">
-          The connected wallet is {shortHex(address!)}. Connect the wallet for {shortHex(details.address)} instead.</p>}
-        {address && !wrongWallet && !expired && !signature &&
-          <button type="button" className="primary-button" disabled={sign.isPending} onClick={() => void run()}>
-            {sign.isPending ? 'Waiting for signature…' : 'Sign message'}</button>}
-        {signature && <>
-          <label htmlFor="evm-signature">Signature. Paste it into the terminal.</label>
-          <pre className="challenge" id="evm-signature">{signature}</pre>
-          <button type="button" className="secondary-button" onClick={() => {
-            void navigator.clipboard?.writeText(signature).then(() => setCopied(true))
-          }}>{copied ? 'Copied' : 'Copy signature'}</button>
-        </>}
-      </>}
-    </section>
+    <WorkspaceHeader title="Sign a link message" description="Prove ownership of your EVM address to link it to your miner hotkey." />
+    {!details ? (
+      <section className="panel record-empty" role="alert">
+        <Link2Off size={26} />
+        <h2>This link has no valid Confluxia message</h2>
+        <p>Run <code>confluxia link --evm 0x…</code> again and open the link it prints.</p>
+      </section>
+    ) : (
+      <section className="panel" aria-labelledby="sign-title">
+        <div className="panel-heading activity-heading">
+          <span className="section-icon"><FileKey2 size={20} /></span>
+          <div><h2 id="sign-title">Review link request</h2>
+            <p>Signing costs no gas and sends no transaction.</p>
+          </div>
+        </div>
+        <div className="sign-content">
+          <div className="admin-address"><span>Address to prove</span><AddressLink address={details.address} full /></div>
+          <div className="admin-address"><span>Hotkey to link</span><code>{details.hotkey}</code></div>
+          <div className="sign-message">
+            <h3>Message to sign</h3>
+            <p>Only sign if you started this request from your own terminal. Check the exact message below.</p>
+          </div>
+          <pre className="challenge">{message}</pre>
+          {expired && <p className="feedback error" role="alert">This message has expired. Run <code>confluxia link</code> again.</p>}
+          {!address && <button type="button" className="primary-button" onClick={connect}><Wallet size={17} /> Connect wallet</button>}
+          {wrongWallet && <p className="feedback error" role="alert">
+            The connected wallet is {shortHex(address!)}. Connect the wallet for {shortHex(details.address)} instead.</p>}
+          {address && !wrongWallet && !expired && !signature &&
+            <button type="button" className="primary-button" disabled={sign.isPending} onClick={() => void run()}>
+              {sign.isPending ? 'Waiting for signature…' : 'Sign message'}</button>}
+          {signature && <>
+            <label htmlFor="evm-signature">Signature. Paste it into the terminal.</label>
+            <pre className="challenge" id="evm-signature">{signature}</pre>
+            <button type="button" className="secondary-button" onClick={() => {
+              void navigator.clipboard?.writeText(signature).then(() => setCopied(true))
+            }}>{copied ? 'Copied' : 'Copy signature'}</button>
+          </>}
+        </div>
+      </section>
+    )}
   </>
 }

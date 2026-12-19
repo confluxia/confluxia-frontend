@@ -8,6 +8,7 @@ import { post, useWalletReport, type Challenge } from './MinerReport'
 import { WorkspaceHeader } from './ProtocolHeader'
 import { useRelayInfo } from './relayInfo'
 import { RelayersPanel, alpha, capacity } from './RelayersPanel'
+import { RelayerGuide } from './RelayerGuide'
 
 export const relayerActions = {
   approve: 'Approve alpha', stake: 'Stake alpha', requestExit: 'Request exit', exit: 'Exit', redeemTao: 'Redeem TAO',
@@ -253,17 +254,16 @@ export function RelayerPage({ address, wrongChain, connect, switchNetwork, send,
         <p>You cannot receive relay jobs at the moment.</p>
       </div>
     </section>}
+    <RelayerGuide address={address} />
     {!address ? panel(<KeyRound size={19} />, 'Manage your relayer', 'Connect the EVM wallet that your relayer uses.',
       <button type="button" className="primary-button" onClick={connect}>Connect wallet</button>) : <>
-      {panel(<Link2 size={19} />, '1. Link and opt in', 'A relayer belongs to a registered miner hotkey.',
+      {panel(<Link2 size={19} />, 'Link and opt in', 'A relayer belongs to a registered miner hotkey.',
         <LinkPanel key={address} address={address} />)}
-      {panel(<RadioTower size={19} />, '2. Stake', 'Your staked alpha is the collateral that limits what you can relay.', <>
+      {panel(<RadioTower size={19} />, 'Stake', 'Your staked alpha is the collateral that limits what you can relay.', <>
         {wrongChain ? <button type="button" className="primary-button" onClick={switchNetwork}>Switch to Bittensor Testnet</button>
           : <StakePanel key={address} address={address} send={send} operation={operation} />}
         {feedback && <p className={`feedback ${feedback.error ? 'error' : ''}`} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
       </>)}
-      {panel(<KeyRound size={19} />, '3. Run the relayer', 'It submits the withdrawals from this wallet.',
-        <p>Run <code>confluxia-relayer</code> with this wallet's key and keep TAO on it for gas. Never enter the key on this page.</p>)}
     </>}
     {mode === 'public' && <RelayersPanel />}
   </>
