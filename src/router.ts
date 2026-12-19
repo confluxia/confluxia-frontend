@@ -12,6 +12,12 @@ export function subscribeToRoute(onChange: () => void) {
 
 export const currentPath = () => window.location.pathname
 
+export function navigate(path: string) {
+  if (path === currentPath()) return
+  window.history.pushState(null, '', path)
+  listeners.forEach((onChange) => onChange())
+}
+
 /** Swaps the current page's address without adding a history entry. */
 export function replacePath(path: string) {
   window.history.replaceState(null, '', path)

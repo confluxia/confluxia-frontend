@@ -1,5 +1,6 @@
 import { MinersPage } from './MinersPage'
 import { ExplorerPage } from './ExplorerPage'
+import { AccountPage } from './AccountPage'
 import { AddressLink, CopyButton, TxLink } from './Links'
 import { RelayerPage, relayerActions, type RelayerCall } from './RelayerPage'
 import { RelayedWithdrawal } from './RelayedWithdrawal'
@@ -22,7 +23,7 @@ import { prepareWithdrawal } from './proofs'
 import { ThemeToggle } from './ThemeToggle'
 import { AdminPage, feeManagerActions, type FeeManagerCall } from './AdminPage'
 import { ScheduledFeeBanner } from './FeeUpdateNotice'
-import { currentPath, subscribeToRoute } from './router'
+import { currentPath, subscribeToRoute, navigate } from './router'
 
 type Modal = 'wallet' | 'contracts' | 'guide' | 'note'
 type Action = 'Deposit' | 'Withdraw' | 'Claim fees' | typeof feeManagerActions[keyof typeof feeManagerActions]
@@ -48,6 +49,7 @@ function currentPage() {
   if (path === '/sign') return 'Sign'
   if (path.startsWith('/tx/')) return 'Transaction'
   if (path.startsWith('/address/')) return 'Account'
+  if (path === '/account') return 'My account'
   switch (path) {
     case adminPath: return 'Admin'
     case '/activity': return 'Activity'
@@ -114,7 +116,7 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
   const mobileMenuLabel = mobileMenuOpen ? 'Close menu' : 'Open menu'
 
   const serviceStatus = online === undefined ? 'Checking sync status' : online ? 'Synced' : 'Data delayed or unavailable'
-  const PageIcon = { Pools: Layers3, Activity, Miners: Users, Relayer: RadioTower, Admin: ShieldCheck, Sign: FileKey2, Transaction: Box, Account: Wallet }[page]
+  const PageIcon = { Pools: Layers3, Activity, Miners: Users, Relayer: RadioTower, Admin: ShieldCheck, Sign: FileKey2, Transaction: Box, Account: Wallet, 'My account': Wallet }[page]
   return (
     <div className="app-shell" data-sidebar={collapsed ? 'collapsed' : 'expanded'} data-mobile-menu={mobileMenuOpen ? 'open' : 'closed'}>
       <aside className="sidebar" id="workspace-sidebar">
@@ -161,7 +163,7 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
               <span className="sr-only">{serviceStatus}</span>
             </span>
             <ThemeToggle />
-            <button type="button" className="wallet-button" onClick={showWallet}><Wallet size={17} /> {address ? shortHex(address) : 'Connect Wallet'}</button>
+            <button type="button" className="wallet-button" title={address ? 'My account' : undefined} onClick={showWallet}><Wallet size={17} /> {address ? shortHex(address) : 'Connect Wallet'}</button>
           </div>
         </header>
         {children}
@@ -489,10 +491,17 @@ export function App() {
   </>
 
   return (
-    <AppShell open={setModal} address={address} showWallet={() => { connect.reset(); setModal('wallet') }} canAdmin={Boolean(adminOwner)} page={page}
+    <AppShell open={setModal} address={address} showWallet={() => {
+      if (address) return navigate('/account')
+      connect.reset()
+      setModal('wallet')
+    }} canAdmin={Boolean(adminOwner)} page={page}
       online={network.isError ? false : network.data?.synced}>
       <main className="page-content">
-        {page === 'Account' || page === 'Transaction' ? <ExplorerPage /> : page === 'Sign' ? <SignPage address={address}
+        {page === 'My account' ? <AccountPage address={address} wrongChain={wrongChain} manager={manager.data}
+          switchNetwork={() => void switchNetwork()} switching={switchChain.isPending}
+          switchError={switchChain.error ? errorMessage(switchChain.error) : undefined} disconnect={() => disconnect.mutate({})}
+          connect={() => { connect.reset(); setModal('wallet') }} /> : page === 'Account' || page === 'Transaction' ? <ExplorerPage /> : page === 'Sign' ? <SignPage address={address}
           connect={() => { connect.reset(); setModal('wallet') }} /> : page === 'Activity' ? <>
           <WorkspaceHeader title="Activity" description="Track pool volume, filter network transactions and review your session." />
           <PoolInsights />
@@ -614,26 +623,16 @@ export function App() {
         </footer>
       </main>
 
-      {modal === 'wallet' && <Dialog icon={<Wallet size={19} aria-hidden="true" />} title={address ? 'Connected Wallet' : 'Connect Wallet'} close={close}>
-        {address ? <>
-          <p>{wrongChain ? 'Switch your wallet to Bittensor EVM Testnet to use the pools.' : 'Your wallet is connected to Bittensor EVM Testnet.'}</p>
-          <div className="contract-row"><div><strong>View account</strong><AddressLink address={address} full /></div><CopyButton value={address} label="Copy wallet address" /></div>
-          <div className="dialog-actions">
-            {wrongChain && <button className="primary-button" onClick={() => void switchNetwork()} disabled={switchChain.isPending}>{switchChain.isPending ? 'Switching…' : 'Switch Network'}</button>}
-            <button className="secondary-button" onClick={() => { disconnect.mutate({}); close() }}>Disconnect</button>
-          </div>
-          {wrongChain && switchChain.error && <p className="feedback error" role="alert">{errorMessage(switchChain.error)}</p>}
-        </> : <>
-          <p>Choose an EVM wallet installed in this browser.</p>
-          <div className="wallet-options">
-            {connectors.filter(({ id }) => connectors.length === 1 || id !== 'injected').map((connector) => (
-              <button type="button" className="secondary-button" key={connector.uid} disabled={connect.isPending} onClick={async () => {
-                try { await connect.mutateAsync({ connector }); close() } catch { /* Wagmi exposes the error below. */ }
-              }}><Wallet size={18} /> {connect.isPending ? 'Connecting…' : connector.name === 'Injected' ? 'Browser Wallet' : connector.name}</button>
-            ))}
-          </div>
-          {connect.error && <p className="feedback error" role="alert">{errorMessage(connect.error)}</p>}
-        </>}
+      {modal === 'wallet' && !address && <Dialog icon={<Wallet size={19} aria-hidden="true" />} title="Connect Wallet" close={close}>
+        <p>Choose an EVM wallet installed in this browser.</p>
+        <div className="wallet-options">
+          {connectors.filter(({ id }) => connectors.length === 1 || id !== 'injected').map((connector) => (
+            <button type="button" className="secondary-button" key={connector.uid} disabled={connect.isPending} onClick={async () => {
+              try { await connect.mutateAsync({ connector }); close() } catch { /* Wagmi exposes the error below. */ }
+            }}><Wallet size={18} /> {connect.isPending ? 'Connecting…' : connector.name === 'Injected' ? 'Browser Wallet' : connector.name}</button>
+          ))}
+        </div>
+        {connect.error && <p className="feedback error" role="alert">{errorMessage(connect.error)}</p>}
       </Dialog>}
 
       {modal === 'note' && note && <Dialog icon={<FileKey2 size={19} aria-hidden="true" />} title="Save your withdrawal note" close={close}>

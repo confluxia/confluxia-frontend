@@ -55,7 +55,7 @@ const manager = { address: protocol.feeManager, abi: managerAbi } as const
 /** The contract's VIRTUAL_SHARES, used to price a stake the way the contract does. */
 const virtualShares = 10n ** 9n
 
-function usePosition(address: Address) {
+export function usePosition(address: Address) {
   const client = usePublicClient({ chainId: testnet.id })
   return useQuery({
     queryKey: ['my-position', address], enabled: Boolean(client), refetchInterval: 30_000,

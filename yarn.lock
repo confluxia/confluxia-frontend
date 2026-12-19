@@ -1922,6 +1922,7 @@ __metadata:
   dependencies:
     "@fontsource/inter": "npm:5.2.5"
     "@fontsource/space-grotesk": "npm:5.2.10"
+    "@noble/hashes": "npm:1.8.0"
     "@radix-ui/react-select": "npm:2.5.1"
     "@tailwindcss/vite": "npm:^4.3.5"
     "@tanstack/react-query": "npm:5.90.20"

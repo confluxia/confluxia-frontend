@@ -135,10 +135,44 @@ function Transaction({ hash }: { hash: Hash }) {
   </>
 }
 
-function AddressDetails({ address }: { address: Address }) {
-  const client = usePublicClient({ chainId: testnet.id })
+/** Indexed transactions that an address sent, or for a contract, that call it or that it emits. */
+export function TransactionHistory({ address, by, enabled }: { address: Address; by: 'caller' | 'contract' | 'pool'; enabled: boolean }) {
   const [cursors, setCursors] = useState<string[]>([])
   const cursor = cursors.at(-1)
+  const activity = useQuery({
+    queryKey: ['explorer-activity', address, by, cursor], enabled,
+    queryFn: ({ signal }) => apiGet<Page>(`activity?limit=15&${by}=${address}` + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),
+  })
+  const next = activity.data?.next_cursor
+  return <section className="panel activity-panel explorer" aria-labelledby="history-title">
+    <div className="panel-heading activity-heading">
+      <span className="section-icon"><Activity size={20} /></span>
+      <div><h2 id="history-title">Confluxia transactions</h2>
+        <p>{by === 'caller' ? 'Indexed transactions sent by this address.' : 'Indexed calls and events for this contract.'}</p>
+      </div>
+    </div>
+    {activity.isPending && <p className="activity-empty" role="status">Loading transactions…</p>}
+    {activity.isError && <p className="activity-empty" role="status">Could not load history.
+      <Retry refresh={() => void activity.refetch()} busy={activity.isFetching} /></p>}
+    {activity.data?.items.length === 0 && <p className="activity-empty"><Clock3 size={18} /> No transactions in the indexed blocks.</p>}
+    {Boolean(activity.data?.items.length) && <table className="history-table" aria-labelledby="history-title">
+      <thead><tr><th>Action</th><th>Transaction hash</th><th>Block</th><th>Status</th></tr></thead>
+      <tbody>{activity.data?.items.map((item) => <tr key={item.tx_hash}>
+        <th scope="row">{item.events?.find((event) => event.name)?.name ?? item.method ?? 'Contract call'}</th>
+        <td><div className="tx-hash"><TxLink hash={item.tx_hash} /><CopyButton value={item.tx_hash} label="Copy transaction hash" /></div></td>
+        <td><Block number={item.block_number} time={item.block_time} /></td>
+        <td><Status successful={item.successful} /></td>
+      </tr>)}</tbody>
+    </table>}
+    {(cursor || next) && <div className="feed-nav">
+      {cursor && <button className="text-button" onClick={() => setCursors(cursors.slice(0, -1))}><ArrowLeft size={14} /> Newer</button>}
+      {next && <button className="text-button" onClick={() => setCursors([...cursors, next])}>Older <ArrowRight size={14} /></button>}
+    </div>}
+  </section>
+}
+
+function AddressDetails({ address }: { address: Address }) {
+  const client = usePublicClient({ chainId: testnet.id })
   const account = useQuery({
     queryKey: ['explorer-account', address], enabled: Boolean(client),
     queryFn: async () => {
@@ -149,11 +183,6 @@ function AddressDetails({ address }: { address: Address }) {
   // A contract's history is what calls it or what it emits. A wallet's is what it sends.
   const isPool = allPools.some(pool => pool.address.toLowerCase() === address.toLowerCase())
   const by = isPool ? 'pool' : account.data?.contract ? 'contract' : 'caller'
-  const activity = useQuery({
-    queryKey: ['explorer-activity', address, by, cursor], enabled: Boolean(account.data) || account.isError,
-    queryFn: ({ signal }) => apiGet<Page>(`activity?limit=15&${by}=${address}` + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), signal),
-  })
-  const next = activity.data?.next_cursor
   const name = label(address)
   const contract = name || account.data?.contract
   return <>
@@ -175,31 +204,7 @@ function AddressDetails({ address }: { address: Address }) {
       </div>
     </section>
 
-    <section className="panel activity-panel explorer" aria-labelledby="history-title">
-      <div className="panel-heading activity-heading">
-        <span className="section-icon"><Activity size={20} /></span>
-        <div><h2 id="history-title">Confluxia transactions</h2>
-          <p>{by === 'caller' ? 'Indexed transactions sent by this address.' : 'Indexed calls and events for this contract.'}</p>
-        </div>
-      </div>
-      {activity.isPending && <p className="activity-empty" role="status">Loading transactions…</p>}
-      {activity.isError && <p className="activity-empty" role="status">Could not load history.
-        <Retry refresh={() => void activity.refetch()} busy={activity.isFetching} /></p>}
-      {activity.data?.items.length === 0 && <p className="activity-empty"><Clock3 size={18} /> No transactions in the indexed blocks.</p>}
-      {Boolean(activity.data?.items.length) && <table className="history-table" aria-labelledby="history-title">
-        <thead><tr><th>Action</th><th>Transaction hash</th><th>Block</th><th>Status</th></tr></thead>
-        <tbody>{activity.data?.items.map((item) => <tr key={item.tx_hash}>
-          <th scope="row">{item.events?.find((event) => event.name)?.name ?? item.method ?? 'Contract call'}</th>
-          <td><div className="tx-hash"><TxLink hash={item.tx_hash} /><CopyButton value={item.tx_hash} label="Copy transaction hash" /></div></td>
-          <td><Block number={item.block_number} time={item.block_time} /></td>
-          <td><Status successful={item.successful} /></td>
-        </tr>)}</tbody>
-      </table>}
-      {(cursor || next) && <div className="feed-nav">
-        {cursor && <button className="text-button" onClick={() => setCursors(cursors.slice(0, -1))}><ArrowLeft size={14} /> Newer</button>}
-        {next && <button className="text-button" onClick={() => setCursors([...cursors, next])}>Older <ArrowRight size={14} /></button>}
-      </div>}
-    </section>
+    <TransactionHistory address={address} by={by} enabled={Boolean(account.data) || account.isError} />
   </>
 }
 

@@ -5,6 +5,7 @@ import type { Address } from 'viem'
 import { readManager } from './api'
 import { pools, relayNetuid, testnet } from './contracts'
 import { AddressLink } from './Links'
+import { useSubtensorAddress } from './ss58'
 
 const network = testnet.id === 964 ? 'finney' : 'test'
 
@@ -28,7 +29,8 @@ export function RelayerGuide({ address }: { address?: Address }) {
   // Stake only counts if it is on the manager's delegate hotkey.
   const delegate = manager.data?.delegate || 'DELEGATE_HOTKEY'
   const evm = address ?? '0xYOUR_EVM_ADDRESS'
-  const transfer = `btcli stake transfer -n ${network} -w miner --dest-coldkey MIRROR_ADDRESS \\
+  const mirror = useSubtensorAddress(address).data ?? 'SUBTENSOR_ADDRESS'
+  const transfer = `btcli stake transfer -n ${network} -w miner --dest-coldkey ${mirror} \\
   --hotkey ${delegate} --origin-netuid ${relayNetuid} --dest-netuid ${relayNetuid} --amount-alpha AMOUNT`
 
   return <section className="panel leaderboard" aria-labelledby="relayer-guide-title">
@@ -46,16 +48,15 @@ export function RelayerGuide({ address }: { address?: Address }) {
           <Command>{`btcli subnets register -n ${network} -w miner --hotkey default --netuid ${relayNetuid}`}</Command>
         </Step>
         <Step number={2} title="Send gas to your EVM wallet">
-          <p>An EVM wallet receives TAO from Subtensor at its mirror address. Get that address, then send TAO to it.</p>
-          <Command>{`btcli evm mirror ${evm} -n ${network}`}</Command>
-          <Command>{`btcli wallet transfer -n ${network} -w miner --dest MIRROR_ADDRESS --amount-tao 1`}</Command>
+          <p>Send TAO from your Subtensor coldkey to the EVM wallet.</p>
+          <Command>{`btcli evm fund --evm-key ${evm} --amount-tao 1 -n ${network} -w miner`}</Command>
         </Step>
         <Step number={3} title="Link the wallet to your hotkey">
           <p>If the key is in MetaMask, the CLI prints a link to sign in the browser.</p>
           <Command>{`confluxia link --wallet miner --hotkey default --evm ${evm}`}</Command>
         </Step>
         <Step number={4} title="Move your collateral to the EVM wallet">
-          <p>The collateral is SN{relayNetuid} alpha on the delegate hotkey, owned by the mirror address from step 2. What do you have on Subtensor?</p>
+          <p>The collateral is SN{relayNetuid} alpha on the delegate hotkey, owned by your EVM wallet’s Subtensor address. What do you have on Subtensor?</p>
           <div className="segmented" role="group" aria-label="What you hold">
             <button type="button" aria-pressed={holding === 'tao'} onClick={() => setHolding('tao')}>I have TAO</button>
             <button type="button" aria-pressed={holding === 'alpha'} onClick={() => setHolding('alpha')}>I have alpha</button>
@@ -68,7 +69,7 @@ export function RelayerGuide({ address }: { address?: Address }) {
             <Command>{`btcli stake move -n ${network} -w miner --origin-hotkey CURRENT_HOTKEY --origin-netuid ${relayNetuid} \\
   --dest-hotkey ${delegate} --dest-netuid ${relayNetuid} --amount-alpha AMOUNT`}</Command>
           </>}
-          <p>Then hand the alpha to the mirror address. AMOUNT here is in alpha, not TAO.</p>
+          <p>Then hand the alpha to your wallet’s Subtensor address{address ? '' : ' (connect your wallet to fill it in)'}. AMOUNT here is in alpha, not TAO.</p>
           <Command>{transfer}</Command>
           <p>Check the address twice. A transfer to a wrong address cannot be undone.</p>
         </Step>

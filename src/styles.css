@@ -1151,3 +1151,9 @@ a.chain-link:hover { text-decoration: underline; }
   .history-table td:nth-child(3) { display: flex; align-items: center; justify-content: space-between; font-size: .77rem; color: var(--muted); }
   .history-table time { margin-top: 0; }
 }
+
+.panel.explorer + .panel.leaderboard { margin-top: 13px; }
+
+.account-actions { @apply flex flex-wrap items-center gap-2; padding: 12px 24px 18px; border-top: 1px solid var(--border); }
+.leaderboard > .feedback { margin: 0; padding: 16px 21px 0; }
+.leaderboard > .text-button { margin: 12px 21px 16px; }
