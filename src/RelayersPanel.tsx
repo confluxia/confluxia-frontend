@@ -32,10 +32,14 @@ export function positionStatus(position: Position, online?: boolean) {
   return online ? { label: 'Online', tone: 'confirmed' } : { label: 'Offline', tone: '' }
 }
 
-export function RelayersPanel() {
-  const relayers = useQuery({
+export function useRelayers() {
+  return useQuery({
     queryKey: ['relayers'], queryFn: ({ signal }) => apiGet<Relayers>('relayers', signal), refetchInterval: 30_000,
   })
+}
+
+export function RelayersPanel() {
+  const relayers = useRelayers()
   const subnet = useQuery({
     queryKey: ['subnet'], queryFn: ({ signal }) => apiGet<Subnet>('subnet', signal), refetchInterval: 60_000,
   })

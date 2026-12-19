@@ -6,7 +6,7 @@ import { allPools, formatTao, shortHex } from './contracts'
 import { alpha, capacity, positionStatus, type Position } from './RelayersPanel'
 import { AddressLink, TxLink } from './Links'
 
-type Challenge = { challenge_id: string; message: string }
+export type Challenge = { challenge_id: string; message: string }
 type Windows = Record<string, { total_wei: string }>
 type Report = {
   hotkey: string; netuid: number; relayer_enabled?: boolean
@@ -23,11 +23,11 @@ type Report = {
   traffic: { windows: Windows; addresses: { evm_address: string; windows: Windows }[] }
 }
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(message: string, readonly status: number) { super(message) }
 }
 
-async function post<T>(path: string, body: object, headers: Record<string, string> = {}): Promise<T> {
+export async function post<T>(path: string, body: object, headers: Record<string, string> = {}): Promise<T> {
   const response = await fetch('/api/v1/' + path, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
     signal: AbortSignal.timeout(20_000),
@@ -132,10 +132,10 @@ function ReportView({ report, relaying }: { report: Report; relaying: boolean })
   </>
 }
 
-type WalletResult = { linked: boolean; registered: boolean; hotkey?: string; session?: string } & Partial<Report>
+export type WalletResult = { linked: boolean; registered: boolean; hotkey?: string; session?: string } & Partial<Report>
 
 /** Signed in with the connected wallet. The service finds the hotkey that the wallet is linked to. */
-function WalletReport({ address, relaying }: { address: Address; relaying: boolean }) {
+export function useWalletReport(address: Address) {
   const sign = useSignMessage()
   const [result, setResult] = useState<WalletResult>()
   const [busy, setBusy] = useState(false)
@@ -165,6 +165,11 @@ function WalletReport({ address, relaying }: { address: Address; relaying: boole
     setResult(undefined)
     if (token) await post('miner/evm/logout', {}, bearer(token)).catch(() => undefined)
   }
+  /** Reads the report again with the open session. */
+  async function refresh() {
+    const token = localStorage.getItem(sessionKey(address))
+    if (token) setResult(await post<WalletResult>('miner/evm/report', {}, bearer(token)))
+  }
   async function verify() {
     setBusy(true)
     setError('')
@@ -180,6 +185,11 @@ function WalletReport({ address, relaying }: { address: Address; relaying: boole
       setError(sign.error ? 'The signature request was declined.' : e instanceof Error ? e.message : 'Request failed.')
     } finally { setBusy(false) }
   }
+  return { result, busy, restoring, error, verify, refresh, clear }
+}
+
+function WalletReport({ address, relaying }: { address: Address; relaying: boolean }) {
+  const { result, busy, restoring, error, verify, clear } = useWalletReport(address)
   return <>
     {restoring && <p className="index-note" role="status">Loading your report…</p>}
     {!result && !restoring && <div className="admin-form admin-card">

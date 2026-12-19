@@ -45,8 +45,8 @@ Volume is the sum of successful gross deposits and withdrawals during the select
 
 ## Pages
 
-- `/pools` handles deposits and withdrawals.
+- `/pools` handles deposits and withdrawals. A note can be withdrawn with your own wallet, or through a relayer. In public mode you can choose the relayer.
 - `/activity` shows finalized volume, pool transaction counts, network activity and transactions submitted in this session. Tap or focus a chart bar to inspect its interval.
 - `/miners` covers both miner roles. **Traffic makers** ranks public hotkeys by 24-hour volume. **My miner** shows a miner's own registration, stake, relay earnings, jobs and traffic after it signs a `miner_status` challenge. Sign the exact displayed UTF-8 message with your sr25519 hotkey outside the browser and paste only the hex signature. Leaving this page clears the private report.
-- `/relayer` withdraws a note through a relayer and lists the staked relayers. The browser gets a quote from the backend, makes the proof and follows the job until it is finalized. The Admin page switches between private mode (our relayer) and public mode (miners, picked by stake).
+- `/relayer` manages your relayer with the connected wallet: check the hotkey link, turn relaying on or off with a hotkey signature, stake alpha, request an exit, exit and redeem. In public mode it also lists the staked relayers. The Admin page switches between private mode (our relayer) and public mode (miners).
 - `/admin` shows management controls only to wallets with the relayer manager's admin role on chain 945. Other visitors see Pools.

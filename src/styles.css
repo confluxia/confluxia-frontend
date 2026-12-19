@@ -273,8 +273,8 @@ svg { flex-shrink: 0; }
 .feedback { font-size: .875rem; margin-top: 12px; color: var(--accent); overflow-wrap: anywhere; line-height: 1.5; }
 .feedback.error { color: var(--error); }
 .withdraw-fields { @apply flex flex-col items-start gap-2; margin-top: 17px; }
-.withdraw-fields label:not(.file-label) { font-size: .875rem; font-weight: 650; }
-.withdraw-fields textarea, .withdraw-fields input:not([type='file']) {
+.withdraw-fields label:not(.file-label, .checkbox-label) { font-size: .875rem; font-weight: 650; }
+.withdraw-fields textarea, .withdraw-fields select, .withdraw-fields input:not([type='file'], [type='checkbox']) {
   width: 100%; border: 1px solid var(--border-strong); border-radius: 9px; background: var(--raised);
   padding: 10px 12px; color: var(--text); font-size: .875rem; font-family: ui-monospace, monospace;
 }
@@ -408,7 +408,23 @@ code { font-family: ui-monospace, 'Cascadia Code', monospace; font-size: .82rem;
 .note-value { margin: 13px 0; border: 1px solid var(--border-strong); border-radius: 9px; padding: 9px 10px; background: var(--raised); }
 .note-value code { overflow-wrap: anywhere; }
 .checkbox-label { @apply flex items-center gap-2; margin: 14px 0; font-size: .88rem; }
-.checkbox-label input { accent-color: var(--blue); width: 16px; height: 16px; }
+.checkbox-label input {
+  appearance: none; display: grid; place-content: center; flex-shrink: 0; width: 20px; height: 20px; margin: 0; cursor: pointer;
+  border: 1.5px solid var(--border-strong); border-radius: 6px; background: var(--raised);
+  transition: background-color .15s, border-color .15s, box-shadow .15s;
+}
+/* The tick is a white shape that grows in, so it needs no image. */
+.checkbox-label input::after {
+  content: ''; width: 12px; height: 12px; background: #fff; transform: scale(0); transition: transform .15s;
+  clip-path: polygon(14% 47%, 0 62%, 38% 100%, 100% 22%, 84% 10%, 37% 70%);
+}
+.checkbox-label input:hover:not(:disabled) { border-color: var(--focus); }
+.checkbox-label input:checked { background: var(--blue); border-color: var(--blue); box-shadow: 0 2px 8px color-mix(in srgb, var(--blue) 40%, transparent); }
+.checkbox-label input:checked::after { transform: scale(1); }
+.checkbox-label input:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.checkbox-label input:disabled { opacity: .5; cursor: default; }
+@media (forced-colors: active) { .checkbox-label input { appearance: auto; } }
+.withdraw-fields .checkbox-label { margin: 6px 0 0; cursor: pointer; }
 .fee-list { margin: 6px 0 12px; font-size: .875rem; }
 .fee-list > div { @apply flex items-center justify-between; min-height: 27px; }
 .fee-list dt { color: var(--muted); }
@@ -558,7 +574,6 @@ code { font-family: ui-monospace, 'Cascadia Code', monospace; font-size: .82rem;
 .table-scroll td, .table-scroll th { white-space: nowrap; }
 .report-title { padding: 18px 21px 0; font-size: 1rem; font-weight: 700; }
 .report-title + .volume-metrics { padding-top: 12px; }
-.relayer-withdraw { margin-bottom: 20px; }
 
 /* Relaying card: status with its button, then who relays. */
 .admin-card .admin-value > div > span, .admin-card .admin-value > div > strong { display: block; }
@@ -580,8 +595,6 @@ code { font-family: ui-monospace, 'Cascadia Code', monospace; font-size: .82rem;
 .relay-mode .feedback, .relay-mode + .admin-note { margin: 0; }
 .relay-mode + .admin-note { margin-top: 14px; }
 @media (max-width: 480px) { .relay-mode fieldset { grid-template-columns: 1fr; } }
-.relayer-withdraw .index-note { margin: 0; padding: 0; }
-.relayer-withdraw .relay-blocked { margin: 0; color: var(--error); }
 
 /* Links to the in-app transaction and address pages. */
 .chain-link { color: var(--accent); overflow-wrap: anywhere; }

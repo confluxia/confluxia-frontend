@@ -1,7 +1,8 @@
 import { MinersPage } from './MinersPage'
 import { ExplorerPage } from './ExplorerPage'
 import { AddressLink, TxLink } from './Links'
-import { RelayerPage } from './RelayerPage'
+import { RelayerPage, relayerActions, type RelayerCall } from './RelayerPage'
+import { RelayedWithdrawal } from './RelayedWithdrawal'
 import { SignPage } from './SignPage'
 import { PoolInsights } from './PoolInsights'
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
@@ -24,6 +25,7 @@ import { currentPath, subscribeToRoute } from './router'
 
 type Modal = 'wallet' | 'contracts' | 'guide' | 'note'
 type Action = 'Deposit' | 'Withdraw' | 'Claim fees' | typeof feeManagerActions[keyof typeof feeManagerActions]
+  | typeof relayerActions[keyof typeof relayerActions]
 type Transaction = { hash: Hash; action: Action; amount: string; status: 'Submitted' | 'Confirmed' | 'Reverted' | 'Cancelled' | 'Replaced' }
 
 const logoUrl = `${import.meta.env.BASE_URL}confluxia.svg`
@@ -196,6 +198,8 @@ export function App() {
   const adminRoute = route === 'Admin'
   const [depositPool, setDepositPool] = useState(pools[0])
   const [tab, setTab] = useState<'Deposit' | 'Withdraw'>('Deposit')
+  const [useRelayer, setUseRelayer] = useState(false)
+  const [relaying, setRelaying] = useState(false)
   const [modal, setModal] = useState<Modal | null>(null)
   const [note, setNote] = useState<ReturnType<typeof createNote> | null>(null)
   const [saved, setSaved] = useState(false)
@@ -239,7 +243,7 @@ export function App() {
   const page = adminRoute && !adminOwner ? 'Pools' : route
 
   const wrongChain = Boolean(address && chainId !== testnet.id)
-  const busy = Boolean(operation)
+  const busy = Boolean(operation) || relaying
   const feeStatusError = manager.isError || network.isError
   const currentFee = feeStatusError ? undefined : manager.data
   const pendingFeeUpdate = currentFee?.pending
@@ -270,10 +274,12 @@ export function App() {
     void queryClient.invalidateQueries({ queryKey: ['pools'] })
     void queryClient.invalidateQueries({ queryKey: ['manager'] })
     void queryClient.invalidateQueries({ queryKey: ['relayers'] })
+    void queryClient.invalidateQueries({ queryKey: ['my-position'] })
   }
 
+  /** Resolves to true once the transaction is confirmed. */
   async function run(action: Action, amount: string, send: () => Promise<Hash>, onSent?: (hash: Hash) => void) {
-    if (!client || operationLock.current) return
+    if (!client || operationLock.current) return false
     operationLock.current = true
     setFeedback(undefined)
     let submitted: Hash | undefined
@@ -299,6 +305,7 @@ export function App() {
       if (status === 'Confirmed') {
         setFeedback({ text: `${action === 'Claim fees' ? 'Fee claim' : action} confirmed.`, error: false, action })
         refreshTransactionData(receipt.blockNumber)
+        return true
       } else {
         setFeedback({ text: `Transaction ${status.toLowerCase()}.`, error: true, action })
       }
@@ -308,6 +315,17 @@ export function App() {
       operationLock.current = false
       setOperation('')
     }
+    return false
+  }
+
+  async function sendRelayerCall(call: RelayerCall, detail: string) {
+    if (!client || !address || wrongChain || operationLock.current) return false
+    setOperation('Checking transaction…')
+    return run(relayerActions[call.functionName], detail, async () => {
+      const { request } = await client.simulateContract({ ...call, account: address })
+      setOperation('Confirm transaction in wallet…')
+      return write.mutateAsync({ ...request, chainId: testnet.id })
+    })
   }
 
   async function checkTransaction(tx: Transaction) {
@@ -396,6 +414,7 @@ export function App() {
   }
 
   function openWithdrawal() {
+    setUseRelayer(false)
     if (tab !== 'Withdraw') {
       setTab('Withdraw')
       setFeedback(undefined)
@@ -409,7 +428,7 @@ export function App() {
     setLoadError('')
   }
 
-  const actionLabel = busy ? operation : !address ? 'Connect Wallet' : wrongChain ? 'Switch to Bittensor Testnet' : tab === 'Deposit' ? 'Create Deposit Note' : 'Generate Proof & Withdraw'
+  const actionLabel = operation ? operation : !address ? 'Connect Wallet' : wrongChain ? 'Switch to Bittensor Testnet' : tab === 'Deposit' ? 'Create Deposit Note' : 'Generate Proof & Withdraw'
   const mainAction = !address ? () => setModal('wallet') : wrongChain ? switchNetwork : tab === 'Deposit' ? () => {
     try {
       setFeedback(undefined)
@@ -428,7 +447,61 @@ export function App() {
   const poolState = findPool(poolStates.data, pool)
   const poolBalance = poolState?.balance
   const feeRateLabel = feeStatusError ? 'Unavailable' : currentFee ? formatFeeBps(currentFee.rate) : 'Loading…'
-  const adminFeedback = feedback?.action === 'Deposit' || feedback?.action === 'Withdraw' ? undefined : feedback
+  const relayerFeedback = feedback && Object.values<string>(relayerActions).includes(feedback.action) ? feedback : undefined
+  const adminFeedback = feedback?.action === 'Deposit' || feedback?.action === 'Withdraw' || relayerFeedback ? undefined : feedback
+
+  const withdrawFields = (
+    <div className="withdraw-fields">
+      <label htmlFor="withdraw-note">Withdrawal note</label>
+      <textarea id="withdraw-note" ref={withdrawalNoteRef} rows={2} spellCheck={false} autoComplete="off" placeholder={`confluxia-v1:${testnet.id}:…`}
+        value={noteInput} disabled={busy} onChange={(event) => updateNote(event.target.value)} />
+      <label className="file-label"><FileKey2 size={15} /> Load note file
+        <input type="file" accept=".txt,text/plain" className="sr-only" disabled={busy} onChange={async (event) => {
+          const file = event.currentTarget.files?.[0]
+          event.currentTarget.value = ''
+          if (!file) return
+          const version = withdrawalFormVersion.current
+          try {
+            if (file.size > 1024) throw new Error('Choose a Confluxia note text file.')
+            const text = (await file.text()).trim()
+            if (version !== withdrawalFormVersion.current) return
+            parseNote(text)
+            updateNote(text)
+          } catch (error) {
+            if (version === withdrawalFormVersion.current) setLoadError(errorMessage(error))
+          }
+        }} />
+      </label>
+      {loadError && <p className="feedback error" role="alert">{loadError}</p>}
+      <label htmlFor="recipient">Recipient address</label>
+      <input id="recipient" spellCheck={false} autoComplete="off" placeholder="0x…" value={recipient}
+        disabled={busy} onChange={(event) => {
+          withdrawalFormVersion.current += 1
+          setRecipient(event.target.value)
+        }} />
+      <label className="checkbox-label">
+        <input type="checkbox" checked={useRelayer} disabled={busy} onChange={(event) => setUseRelayer(event.target.checked)} />
+        <span><span aria-hidden="true">🚀 </span>Use a relayer (no wallet or gas needed)</span>
+      </label>
+    </div>
+  )
+  const formActions = <>
+    <div className="note-banner"><LockKeyhole size={17} /><p>{tab === 'Deposit'
+      ? <>Keep your note safe. Anyone with the note can withdraw the deposit.</>
+      : <>Your browser generates the proof locally. The signing wallet pays network gas.</>}</p></div>
+    {withdrawalFeeReminder && <p className="withdrawal-fee-reminder" id="withdrawal-fee-reminder">
+      Current fee {feeRateLabel} · Scheduled fee {formatFeeBps(withdrawalFeeReminder.rate)}. The fee is determined when your withdrawal executes on-chain.
+    </p>}
+    <button type="button" className="primary-button action-button" onClick={() => void mainAction()}
+      aria-describedby={withdrawalFeeReminder ? 'withdrawal-fee-reminder' : undefined}
+      disabled={busy || switchChain.isPending || (Boolean(address) && !wrongChain && (!network.data || network.isError))}>
+      {!address ? <Wallet size={18} /> : tab === 'Deposit' ? <ArrowDownToLine size={18} /> : <ArrowUpFromLine size={18} />}{actionLabel}
+    </button>
+    {mainFeedback && <p className={`feedback ${mainFeedback.error ? 'error' : ''}`} role={mainFeedback.error ? 'alert' : 'status'}>{mainFeedback.text}</p>}
+    {wrongChain && switchChain.error && <p className="feedback error" role="alert">{errorMessage(switchChain.error)}</p>}
+    {network.data && !network.data.synced && !network.isError && <p className="feedback" role="status">Pool data is behind the chain. New activity may take longer to appear.</p>}
+    {network.isError && <p className="feedback error" role="alert">{errorMessage(network.error)}</p>}
+  </>
 
   return (
     <AppShell open={setModal} address={address} showWallet={() => { connect.reset(); setModal('wallet') }} canAdmin={Boolean(adminOwner)} page={page}
@@ -457,7 +530,8 @@ export function App() {
           )}
           {activityFeedback && <p className="feedback activity-feedback" role="status">{activityFeedback}</p>}
         </section>
-        </> : page === 'Relayer' ? <RelayerPage /> : page === 'Miners' ? <MinersPage address={address} connect={() => { connect.reset(); setModal('wallet') }} /> : adminRoute && adminOwner ? (
+        </> : page === 'Relayer' ? <RelayerPage address={address} wrongChain={wrongChain} operation={operation} feedback={relayerFeedback}
+          connect={() => { connect.reset(); setModal('wallet') }} switchNetwork={() => void switchNetwork()} send={sendRelayerCall} /> : page === 'Miners' ? <MinersPage address={address} connect={() => { connect.reset(); setModal('wallet') }} /> : adminRoute && adminOwner ? (
           <AdminPage key={adminOwner} owner={adminOwner} manager={manager.data} unavailable={feeStatusError} feeRateLabel={feeRateLabel} operation={operation}
             feedback={adminFeedback} update={updateProtocol} claim={claimFees} />
         ) : <>
@@ -503,54 +577,18 @@ export function App() {
                   ))}
                 </div>
               </>
-            ) : (
-              <div className="withdraw-fields">
-                <label htmlFor="withdraw-note">Withdrawal note</label>
-                <textarea id="withdraw-note" ref={withdrawalNoteRef} rows={2} spellCheck={false} autoComplete="off" placeholder={`confluxia-v1:${testnet.id}:…`}
-                  value={noteInput} disabled={busy} onChange={(event) => updateNote(event.target.value)} />
-                <label className="file-label"><FileKey2 size={15} /> Load note file
-                  <input type="file" accept=".txt,text/plain" className="sr-only" disabled={busy} onChange={async (event) => {
-                    const file = event.currentTarget.files?.[0]
-                    event.currentTarget.value = ''
-                    if (!file) return
-                    const version = withdrawalFormVersion.current
-                    try {
-                      if (file.size > 1024) throw new Error('Choose a Confluxia note text file.')
-                      const text = (await file.text()).trim()
-                      if (version !== withdrawalFormVersion.current) return
-                      parseNote(text)
-                      updateNote(text)
-                    } catch (error) {
-                      if (version === withdrawalFormVersion.current) setLoadError(errorMessage(error))
-                    }
-                  }} />
-                </label>
-                {loadError && <p className="feedback error" role="alert">{loadError}</p>}
-                <p className="index-note">No gas? <a href="/relayer">Withdraw through a relayer</a>.</p>
-                <label htmlFor="recipient">Recipient address</label>
-                <input id="recipient" spellCheck={false} autoComplete="off" placeholder="0x…" value={recipient}
-                  disabled={busy} onChange={(event) => {
-                    withdrawalFormVersion.current += 1
-                    setRecipient(event.target.value)
-                  }} />
-              </div>
-            )}
+            ) : withdrawFields}
 
-            <div className="note-banner"><LockKeyhole size={17} /><p>{tab === 'Deposit'
-              ? <>Keep your note safe. Anyone with the note can withdraw the deposit.</>
-              : <>Your browser generates the proof locally. The signing wallet pays network gas.</>}</p></div>
-            {withdrawalFeeReminder && <p className="withdrawal-fee-reminder" id="withdrawal-fee-reminder">
-              Current fee {feeRateLabel} · Scheduled fee {formatFeeBps(withdrawalFeeReminder.rate)}. The fee is determined when your withdrawal executes on-chain.
-            </p>}
-            <button type="button" className="primary-button action-button" onClick={() => void mainAction()}
-              aria-describedby={withdrawalFeeReminder ? 'withdrawal-fee-reminder' : undefined}
-              disabled={busy || switchChain.isPending || (Boolean(address) && !wrongChain && (!network.data || network.isError))}>
-              {!address ? <Wallet size={18} /> : tab === 'Deposit' ? <ArrowDownToLine size={18} /> : <ArrowUpFromLine size={18} />}{actionLabel}
-            </button>
-            {mainFeedback && <p className={`feedback ${mainFeedback.error ? 'error' : ''}`} role={mainFeedback.error ? 'alert' : 'status'}>{mainFeedback.text}</p>}
-            {wrongChain && switchChain.error && <p className="feedback error" role="alert">{errorMessage(switchChain.error)}</p>}
-            {network.data && !network.data.synced && !network.isError && <p className="feedback" role="status">Pool data is behind the chain. New activity may take longer to appear.</p>}
-            {network.isError && <p className="feedback error" role="alert">{errorMessage(network.error)}</p>}
+            {tab === 'Withdraw' && useRelayer ? <>
+              {withdrawalFeeReminder && <p className="withdrawal-fee-reminder">
+                Current fee {feeRateLabel} · Scheduled fee {formatFeeBps(withdrawalFeeReminder.rate)}. The fee is determined when your withdrawal executes on-chain.
+              </p>}
+              <RelayedWithdrawal noteInput={noteInput} recipient={recipient} busy={busy} onBusy={setRelaying} done={() => {
+                setNoteInput('')
+                setRecipient('')
+                void queryClient.invalidateQueries({ queryKey: ['pools'] })
+              }} />
+            </> : formActions}
           </section>
 
           <div className="pool-column">
