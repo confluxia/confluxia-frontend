@@ -80,7 +80,11 @@ function usePosition(address: Address) {
   })
 }
 
-function StakePanel({ address, send, operation }: { address: Address; send: Send; operation: string }) {
+type Feedback = { action: string; text: string; error: boolean }
+
+function StakePanel({ address, send, operation, feedback }: {
+  address: Address; send: Send; operation: string; feedback?: Feedback
+}) {
   const client = usePublicClient({ chainId: testnet.id })
   const position = usePosition(address)
   const [amount, setAmount] = useState('')
@@ -111,6 +115,11 @@ function StakePanel({ address, send, operation }: { address: Address; send: Send
     if (await send({ ...manager, functionName: 'stake', args: [rao, minShares] }, `${amount} alpha`)) setAmount('')
   }
 
+  // Show the result next to the button that caused it. Once the exit section is gone, it takes the stake form's place.
+  const inExit = data.shares > 0n && feedback !== undefined
+    && feedback.action !== relayerActions.approve && feedback.action !== relayerActions.stake
+  const note = feedback && <p className={`feedback ${feedback.error ? 'error' : ''}`} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>
+
   return <>
     <div className="volume-metrics">{[
       ['Alpha staked', alpha(String(data.staked))],
@@ -130,6 +139,7 @@ function StakePanel({ address, send, operation }: { address: Address; send: Send
       {invalid && <p className="feedback error" role="alert">{invalid}</p>}
       <button type="submit" className="primary-button" disabled={busy || !amount}>{operation || 'Stake as relayer'}</button>
     </form>}
+    {!inExit && note}
     {data.shares > 0n && <div className="admin-form">
       <h3 className="report-title">Stop relaying</h3>
       <small>Stop <code>confluxia-relayer</code> first. Request an exit, wait for the delay, then exit to get your whole stake back.</small>
@@ -142,6 +152,7 @@ function StakePanel({ address, send, operation }: { address: Address; send: Send
           onClick={() => void send({ ...manager, functionName: 'redeemTao', args: [data.claimable - data.claimable % 10n ** 9n] }, `${formatTao(data.claimable)} TAO`)}>Redeem TAO</button>}
       </div>
       {data.claimable > 0n && <small>You have a claim on {formatTao(data.claimable)} TAO. It can be redeemed once the contract's alpha was converted to TAO. Exiting with alpha gives it up.</small>}
+      {inExit && note}
     </div>}
   </>
 }
@@ -230,7 +241,7 @@ function LinkPanel({ address }: { address: Address }) {
 
 export function RelayerPage({ address, wrongChain, connect, switchNetwork, send, operation, feedback }: {
   address?: Address; wrongChain: boolean; connect: () => void; switchNetwork: () => void
-  send: Send; operation: string; feedback?: { text: string; error: boolean }
+  send: Send; operation: string; feedback?: Feedback
 }) {
   const info = useRelayInfo().data
   const mode = info?.mode
@@ -261,8 +272,7 @@ export function RelayerPage({ address, wrongChain, connect, switchNetwork, send,
         <LinkPanel key={address} address={address} />)}
       {panel(<RadioTower size={19} />, 'Stake', 'Your staked alpha is the collateral that limits what you can relay.', <>
         {wrongChain ? <button type="button" className="primary-button" onClick={switchNetwork}>Switch to Bittensor Testnet</button>
-          : <StakePanel key={address} address={address} send={send} operation={operation} />}
-        {feedback && <p className={`feedback ${feedback.error ? 'error' : ''}`} role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
+          : <StakePanel key={address} address={address} send={send} operation={operation} feedback={feedback} />}
       </>)}
     </>}
     {mode === 'public' && <RelayersPanel />}
