@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity, Users, ArrowDownToLine, ArrowUpFromLine, BookOpen, Box, Check, ChevronRight, CircleHelp, Clock3,
-  CodeXml, Copy, Download, FileKey2, Layers3, LockKeyhole, Menu, Network, PanelLeftClose, PanelLeftOpen, Percent, Radio, ShieldCheck,
+  CodeXml, Copy, Download, FileKey2, Layers3, LockKeyhole, Menu, Network, PanelLeftClose, PanelLeftOpen, Radio, ShieldCheck,
   Wallet, X, RadioTower,
 } from 'lucide-react'
 import { BaseError, ContractFunctionRevertedError, getAddress, isAddress, isAddressEqual, zeroAddress, type Hash } from 'viem'
@@ -464,25 +464,20 @@ export function App() {
         {currentFee?.pending && <ScheduledFeeBanner rate={currentFee.rate} pending={currentFee.pending}
           busy={busy || switchChain.isPending} openWithdrawal={openWithdrawal} />}
         <section className="hero" aria-labelledby="page-title">
-          <div className="hero-art" aria-hidden="true">
-            <div className="hero-mark"><img src={logoUrl} width={240} height={240} alt="" /></div>
-          </div>
+          <svg className="hero-art" aria-hidden="true" viewBox="0 0 720 220" preserveAspectRatio="none">
+            {Array.from({ length: 30 }, (_, i) => (
+              <path key={i} d={`M0 ${170 + i * 3} C220 ${200 - i * 7} 240 ${-100 + i * 12} 426 ${100 + i * 3} S650 ${210 - i * 7} 740 ${30 - i * 3}`} />
+            ))}
+          </svg>
           <div className="hero-content">
-            <span className="hero-tag"><ShieldCheck size={15} /> Zero-knowledge protocol</span>
+            <span className="hero-tag"><ShieldCheck size={16} /> Zero-knowledge protocol</span>
             <h1 id="page-title">TAO Privacy Pools</h1>
-            <p>Deposit testnet TAO into a fixed-denomination pool.<br className="hero-break" /> Withdraw to any EVM address with a private note.</p>
+            <p>Deposit a fixed amount of testnet TAO. Use your private note to withdraw to any EVM address.</p>
           </div>
-        </section>
-
-        <section className="panel protocol-fee" aria-labelledby="protocol-fee-title">
-          <div className="protocol-fee-main">
-            <div className="panel-heading">
-              <span className="section-icon"><Percent size={19} aria-hidden="true" /></span>
-              <div><h2 id="protocol-fee-title">Protocol withdrawal fee</h2><p>Applies to withdrawals from the current pools.
-                {pendingFeeUpdate?.ready && <> · {formatFeeBps(pendingFeeUpdate.rate)} pending activation</>}
-              </p></div>
-            </div>
-            <output className="protocol-rate" aria-labelledby="protocol-fee-title">{feeRateLabel}</output>
+          <div className="protocol-fee">
+            <span id="protocol-fee-title">Withdrawal fee for current pools</span>
+            <output aria-labelledby="protocol-fee-title">{feeRateLabel}</output>
+            {pendingFeeUpdate?.ready && <span>{formatFeeBps(pendingFeeUpdate.rate)} pending activation</span>}
           </div>
         </section>
 
