@@ -8,8 +8,8 @@ import { AddressLink } from './Links'
 /** Only these Confluxia messages can be signed here, so that a crafted link cannot ask for anything else. */
 const allowedActions = ['attach_address']
 
-function decode(hash: string) {
-  const value = new URLSearchParams(hash.split('?')[1] ?? '').get('m')
+function decode(query: string) {
+  const value = new URLSearchParams(query).get('m')
   if (!value) return undefined
   try {
     const binary = atob(value.replace(/-/g, '+').replace(/_/g, '/').padEnd(Math.ceil(value.length / 4) * 4, '='))
@@ -31,7 +31,7 @@ export function SignPage({ address, connect }: { address?: Address; connect: () 
   const sign = useSignMessage()
   const [signature, setSignature] = useState('')
   const [copied, setCopied] = useState(false)
-  const message = decode(window.location.hash)
+  const message = decode(window.location.search)
   const details = message ? parse(message) : undefined
   const expired = details ? details.expires * 1000 <= Date.now() : false
   const wrongWallet = Boolean(details && address && !isAddressEqual(address, details.address))

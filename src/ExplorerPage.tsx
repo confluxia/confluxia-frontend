@@ -5,6 +5,7 @@ import { isAddress, isHash, type Address, type Hash } from 'viem'
 import { apiGet } from './api'
 import { allPools, formatTao, protocol, testnet } from './contracts'
 import { AddressLink, TxLink } from './Links'
+import { currentPath, subscribeToRoute } from './router'
 
 type Event = { index: number; contract: string; name: string | null; arguments: Record<string, unknown> | null }
 type Indexed = {
@@ -120,13 +121,8 @@ function AddressDetails({ address }: { address: Address }) {
   </>
 }
 
-function subscribe(onChange: () => void) {
-  window.addEventListener('hashchange', onChange)
-  return () => window.removeEventListener('hashchange', onChange)
-}
-
 export function ExplorerPage() {
-  const route = useSyncExternalStore(subscribe, () => window.location.hash)
+  const route = useSyncExternalStore(subscribeToRoute, currentPath)
   const [, kind, id = ''] = route.split('/')
   const hash = kind === 'tx' && isHash(id) ? id : undefined
   const address = kind === 'address' && isAddress(id, { strict: false }) ? id : undefined

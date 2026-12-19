@@ -31,7 +31,7 @@ The browser requests every public commitment up to the pool's finalized deposit 
 
 Deposits use the pools in [the testnet config](src/config/testnet.ts). Notes include the pool address. Notes for retired pools are not accepted.
 
-Before a pending fee update reaches its execution time, the Pools page shows the current and scheduled rates for V3 and the earliest time the update can be applied, in the visitor’s local time. For an increase, the notice links directly to the withdrawal form. At the deadline the banner disappears. The new rate is marked pending activation until the fee manager transaction executes. The current rate always comes from withdrawalFeeBps().
+While a fee update is pending and not expired, the Pools page shows the current and scheduled rates and the earliest time the update can be applied, in the visitor’s local time. For an increase, the notice links directly to the withdrawal form. The banner stays after that time until the update is applied, cancelled or expires, and the new rate is marked pending activation until the fee manager transaction executes. The current rate always comes from withdrawalFeeBps().
 
 The dev and build scripts use the public Confluxia v1 proving files in `prover/confluxia-groth16-v1/`. The scripts verify them against the [frontend SHA-256 manifest](prover/SHA256SUMS), compile the verified circuit functions into the worker, and copy the proving files into `public/prover/`. To use another copy of the same files, set `CONFLUXIA_PROVER_DIR` to its directory. The circuit and key total approximately 34 MB and are fetched when a user withdraws. The prover uses WebAssembly and blob workers. If the static host enforces a Content Security Policy, configure its worker policies for this runtime.
 
@@ -39,14 +39,14 @@ The proof worker uses the [pinned websnark fork](https://github.com/tornadocash/
 
 ## Indexed activity
 
-The dedicated #/activity page shows the protocol volume report, finalized network transactions and current wallet session. The report refreshes every 30 seconds from `/api/v1/volume`. The newest page of `/api/v1/activity` refreshes every 15 seconds. Older pages stay fixed while browsing. Vite proxies these requests through the local nginx service.
+The dedicated `/activity` page shows the protocol volume report, finalized network transactions and current wallet session. The report refreshes every 30 seconds from `/api/v1/volume`. The newest page of `/api/v1/activity` refreshes every 15 seconds. Older pages stay fixed while browsing. Vite proxies these requests through the local nginx service.
 
 Volume is the sum of successful gross deposits and withdrawals during the selected period, limited to indexed history. The start and latest block times appear below the table. Zero means no matching volume in that range. The existing on-chain pool balance is a separate measurement.
 
 ## Pages
 
-- `#/pools` handles deposits and withdrawals.
-- `#/activity` shows finalized volume, pool transaction counts, network activity and transactions submitted in this session. Tap or focus a chart bar to inspect its interval.
-- `#/miners` covers both miner roles. **Traffic makers** ranks public hotkeys by 24-hour volume. **My miner** shows a miner's own registration, stake, relay earnings, jobs and traffic after it signs a `miner_status` challenge. Sign the exact displayed UTF-8 message with your sr25519 hotkey outside the browser and paste only the hex signature. Leaving this page clears the private report.
-- `#/relayer` withdraws a note through a relayer and lists the staked relayers. The browser gets a quote from the backend, makes the proof and follows the job until it is finalized. The Admin page switches between private mode (our relayer) and public mode (miners, picked by stake).
-- `#/admin` shows management controls only to wallets with the relayer manager's admin role on chain 945. Other visitors see Pools.
+- `/pools` handles deposits and withdrawals.
+- `/activity` shows finalized volume, pool transaction counts, network activity and transactions submitted in this session. Tap or focus a chart bar to inspect its interval.
+- `/miners` covers both miner roles. **Traffic makers** ranks public hotkeys by 24-hour volume. **My miner** shows a miner's own registration, stake, relay earnings, jobs and traffic after it signs a `miner_status` challenge. Sign the exact displayed UTF-8 message with your sr25519 hotkey outside the browser and paste only the hex signature. Leaving this page clears the private report.
+- `/relayer` withdraws a note through a relayer and lists the staked relayers. The browser gets a quote from the backend, makes the proof and follows the job until it is finalized. The Admin page switches between private mode (our relayer) and public mode (miners, picked by stake).
+- `/admin` shows management controls only to wallets with the relayer manager's admin role on chain 945. Other visitors see Pools.

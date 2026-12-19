@@ -76,7 +76,7 @@ function RelayedWithdrawal() {
     </div>
     <form className="withdraw-fields" onSubmit={(event) => void submit(event)}>
       <label htmlFor="relay-note">Withdrawal note</label>
-      <textarea id="relay-note" rows={2} spellCheck={false} autoComplete="off" placeholder={`confluxia-v2:${testnet.id}:…`}
+      <textarea id="relay-note" rows={2} spellCheck={false} autoComplete="off" placeholder={`confluxia-v1:${testnet.id}:…`}
         value={noteInput} disabled={busy} onChange={(event) => { setNoteInput(event.target.value); setFeedback(undefined) }} />
       <label htmlFor="relay-recipient">Recipient address</label>
       <input id="relay-recipient" spellCheck={false} autoComplete="off" placeholder="0x…" value={recipient}

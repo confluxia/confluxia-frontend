@@ -2,8 +2,8 @@ import { bytesToHex, hexToBytes, toHex, type Hex } from 'viem'
 import { allPools, testnet, type Pool } from './contracts'
 import { loadCircom } from './crypto-runtime'
 
-const prefix = `confluxia-v2:${testnet.id}:`
-const notePattern = /^confluxia-v2:(\d+):(0x[0-9a-f]{40}):(0x[0-9a-f]{124})$/i
+const prefix = `confluxia-v1:${testnet.id}:`
+const notePattern = /^confluxia-v1:(\d+):(0x[0-9a-f]{40}):(0x[0-9a-f]{124})$/i
 let pedersen: ReturnType<typeof import('circomlibjs').buildPedersenHash> | undefined
 
 export function createNote(pool: Pool) {

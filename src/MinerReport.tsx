@@ -123,7 +123,7 @@ function ReportView({ report, relaying }: { report: Report; relaying: boolean })
         <tbody>{jobs.map((job) => <tr key={job.id}>
           <th scope="row">{new Date(job.created).toLocaleString()}</th>
           <td>{jobLabels[job.state] ?? job.state}</td>
-          <td><a className="chain-link" href={'#/address/' + job.pool} target="_blank" rel="noopener">{allPools.find(({ address }) => address.toLowerCase() === job.pool)?.amount ?? shortHex(job.pool)} TAO</a></td>
+          <td><a className="chain-link" href={'/address/' + job.pool} target="_blank" rel="noopener">{allPools.find(({ address }) => address.toLowerCase() === job.pool)?.amount ?? shortHex(job.pool)} TAO</a></td>
           <td>{formatTao(BigInt(job.fee_wei))}</td>
           <td>{job.tx ? <TxLink hash={job.tx} /> : '—'}</td>
         </tr>)}</tbody>

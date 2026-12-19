@@ -16,7 +16,7 @@ export function ScheduledFeeBanner({ rate, pending, busy, openWithdrawal }: {
   busy: boolean
   openWithdrawal: () => void
 }) {
-  if (pending.ready || pending.expired) return null
+  if (pending.expired) return null
   const deadline = new Date(Number(pending.executeAfter) * 1000)
   const isIncrease = pending.rate > rate
 
@@ -27,9 +27,11 @@ export function ScheduledFeeBanner({ rate, pending, busy, openWithdrawal }: {
         <h2 id="scheduled-fee-title">Withdrawal fee update scheduled</h2>
         <p>
           The scheduled fee change is from <strong>{formatFeeBps(rate)}</strong> to <strong>{formatFeeBps(pending.rate)}</strong>.
-          {' '}The update can be applied from <time dateTime={deadline.toISOString()}>{localDeadlineFormat.format(deadline)}</time>.
+          {' '}{pending.ready ? 'The update can be applied at any moment since' : 'The update can be applied from'}
+          {' '}<time dateTime={deadline.toISOString()}>{localDeadlineFormat.format(deadline)}</time>.
         </p>
-        <p>{isIncrease ? 'Have your withdrawal confirmed before then to use the current rate.'
+        <p>{isIncrease ? pending.ready ? 'A withdrawal confirmed before the update is applied uses the current rate.'
+            : 'Have your withdrawal confirmed before then to use the current rate.'
             : 'Wait until the update is applied to withdraw at the lower rate.'}</p>
       </div>
       {isIncrease && <div className="scheduled-fee-actions">

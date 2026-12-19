@@ -20,6 +20,7 @@ import { prepareWithdrawal } from './proofs'
 import { ThemeToggle } from './ThemeToggle'
 import { AdminPage, feeManagerActions, type FeeManagerCall } from './AdminPage'
 import { ScheduledFeeBanner } from './FeeUpdateNotice'
+import { currentPath, subscribeToRoute } from './router'
 
 type Modal = 'wallet' | 'contracts' | 'guide' | 'note'
 type Action = 'Deposit' | 'Withdraw' | 'Claim fees' | typeof feeManagerActions[keyof typeof feeManagerActions]
@@ -27,7 +28,7 @@ type Transaction = { hash: Hash; action: Action; amount: string; status: 'Submit
 
 const logoUrl = `${import.meta.env.BASE_URL}confluxia.svg`
 const compactSidebarQuery = '(max-width: 860px)'
-const adminHash = '#/admin'
+const adminPath = '/admin'
 const refreshMs = 30_000
 
 function subscribeToSidebarViewport(onChange: () => void) {
@@ -40,19 +41,15 @@ function sidebarViewportIsCompact() {
   return window.matchMedia(compactSidebarQuery).matches
 }
 
-function subscribeToPage(onChange: () => void) {
-  window.addEventListener('hashchange', onChange)
-  return () => window.removeEventListener('hashchange', onChange)
-}
-
 function currentPage() {
-  if (window.location.hash.startsWith('#/sign')) return 'Sign'
-  if (/^#\/(tx|address)\//.test(window.location.hash)) return 'Explorer'
-  switch (window.location.hash) {
-    case adminHash: return 'Admin'
-    case '#/activity': return 'Activity'
-    case '#/miners': return 'Miners'
-    case '#/relayer': return 'Relayer'
+  const path = currentPath()
+  if (path === '/sign') return 'Sign'
+  if (/^\/(tx|address)\//.test(path)) return 'Explorer'
+  switch (path) {
+    case adminPath: return 'Admin'
+    case '/activity': return 'Activity'
+    case '/miners': return 'Miners'
+    case '/relayer': return 'Relayer'
     default: return 'Pools'
   }
 }
@@ -140,7 +137,7 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
     <div className="app-shell" data-sidebar={collapsed ? 'collapsed' : 'expanded'} data-mobile-menu={mobileMenuOpen ? 'open' : 'closed'}>
       <aside className="sidebar" id="workspace-sidebar">
         <div className="sidebar-header">
-          <a className="brand" href="#/pools" aria-label="Confluxia home">
+          <a className="brand" href="/pools" aria-label="Confluxia home">
             <span className="brand-icon"><img src={logoUrl} width={34} height={34} alt="" /></span>
             <span className="brand-name">Confluxia</span>
           </a>
@@ -159,7 +156,7 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
             if (label === 'Admin' && !canAdmin) return null
             const Icon = { Pools: Layers3, Activity, Miners: Users, Relayer: RadioTower, Admin: ShieldCheck }[label]
             return <a key={label} className={`nav-item${page === label ? ' current' : ''}`}
-              href={'#/' + label.toLowerCase()} aria-current={page === label ? 'page' : undefined}
+              href={'/' + label.toLowerCase()} aria-current={page === label ? 'page' : undefined}
               title={collapsed ? label : undefined}><Icon size={18} /><span>{label}</span></a>
           })}
           <button type="button" className="nav-item" title={collapsed ? 'Contracts' : undefined} onClick={() => open('contracts')}><CodeXml size={18} /> <span>Contracts</span></button>
@@ -195,7 +192,7 @@ export function App() {
   const switchChain = useSwitchChain()
   const write = useWriteContract()
   const queryClient = useQueryClient()
-  const route = useSyncExternalStore(subscribeToPage, currentPage)
+  const route = useSyncExternalStore(subscribeToRoute, currentPage)
   const adminRoute = route === 'Admin'
   const [depositPool, setDepositPool] = useState(pools[0])
   const [tab, setTab] = useState<'Deposit' | 'Withdraw'>('Deposit')
@@ -246,7 +243,7 @@ export function App() {
   const feeStatusError = manager.isError || network.isError
   const currentFee = feeStatusError ? undefined : manager.data
   const pendingFeeUpdate = currentFee?.pending
-  const withdrawalFeeReminder = tab === 'Withdraw' && !pendingFeeUpdate?.ready && !pendingFeeUpdate?.expired ? pendingFeeUpdate : undefined
+  const withdrawalFeeReminder = tab === 'Withdraw' && !pendingFeeUpdate?.expired ? pendingFeeUpdate : undefined
   const mainFeedback = feedback?.action === tab ? feedback : undefined
 
   function close() {
@@ -514,7 +511,7 @@ export function App() {
             ) : (
               <div className="withdraw-fields">
                 <label htmlFor="withdraw-note">Withdrawal note</label>
-                <textarea id="withdraw-note" ref={withdrawalNoteRef} rows={2} spellCheck={false} autoComplete="off" placeholder={`confluxia-v2:${testnet.id}:…`}
+                <textarea id="withdraw-note" ref={withdrawalNoteRef} rows={2} spellCheck={false} autoComplete="off" placeholder={`confluxia-v1:${testnet.id}:…`}
                   value={noteInput} disabled={busy} onChange={(event) => updateNote(event.target.value)} />
                 <label className="file-label"><FileKey2 size={15} /> Load note file
                   <input type="file" accept=".txt,text/plain" className="sr-only" disabled={busy} onChange={async (event) => {
@@ -534,7 +531,7 @@ export function App() {
                   }} />
                 </label>
                 {loadError && <p className="feedback error" role="alert">{loadError}</p>}
-                <p className="index-note">No gas? <a href="#/relayer">Withdraw through a relayer</a>.</p>
+                <p className="index-note">No gas? <a href="/relayer">Withdraw through a relayer</a>.</p>
                 <label htmlFor="recipient">Recipient address</label>
                 <input id="recipient" spellCheck={false} autoComplete="off" placeholder="0x…" value={recipient}
                   disabled={busy} onChange={(event) => {
