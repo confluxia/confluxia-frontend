@@ -33,6 +33,8 @@ type Transaction = { hash: Hash; action: Action; amount: string; status: 'Submit
 const compactSidebarQuery = '(max-width: 860px)'
 const adminPath = '/admin'
 const refreshMs = 30_000
+/** The service's finalized block moves about every 12 seconds, so the number on screen follows closely. */
+const statusRefreshMs = 6_000
 
 function subscribeToSidebarViewport(onChange: () => void) {
   const viewport = window.matchMedia(compactSidebarQuery)
@@ -49,7 +51,7 @@ function currentPage() {
   if (path === '/sign') return 'Sign'
   if (path.startsWith('/tx/')) return 'Transaction'
   if (path.startsWith('/address/')) return 'Account'
-  if (path === '/account') return 'My account'
+  if (path === '/account' || path.startsWith('/account/')) return 'My account'
   switch (path) {
     case adminPath: return 'Admin'
     case '/activity': return 'Activity'
@@ -214,7 +216,7 @@ export function App() {
     query.state.data && query.state.data.blockNumber < expectedBlock ? 5_000 : refreshMs
 
   const network = useQuery({
-    queryKey: ['status'], queryFn: ({ signal }) => readStatus(signal), refetchInterval: refreshMs,
+    queryKey: ['status'], queryFn: ({ signal }) => readStatus(signal), refetchInterval: statusRefreshMs,
   })
   const ready = Boolean(network.data) && !network.isError
   const poolStates = useQuery({
@@ -490,6 +492,28 @@ export function App() {
     {network.isError && <p className="feedback error" role="alert">{errorMessage(network.error)}</p>}
   </>
 
+  const sessionActivity = (
+    <section className="panel activity-panel" aria-labelledby="activity-title">
+      <div className="panel-heading activity-heading">
+        <span className="section-icon"><Activity size={19} /></span>
+        <div><h2 id="activity-title">Your Activity</h2><p>Transactions submitted in this session</p></div>
+      </div>
+      {transactions.length > 0 ? (
+        <ul className="tx-list">
+          {transactions.map((tx) => <li key={tx.hash}>
+            <div><strong>{tx.action}</strong>{tx.amount && <small>{tx.amount}</small>}</div>
+            <div className="tx-hash"><TxLink hash={tx.hash} /><CopyButton value={tx.hash} label="Copy transaction hash" /></div>
+            {tx.status === 'Submitted' ? <button className="text-button" title="Check transaction status" onClick={() => void checkTransaction(tx)} disabled={Boolean(checking)}>{checking === tx.hash ? 'Checking…' : 'Submitted · Check'}</button>
+              : <span className={`tx-status ${tx.status.toLowerCase()}`}>{tx.status}</span>}
+          </li>)}
+        </ul>
+      ) : (
+        <div className="activity-empty"><Clock3 size={18} /><span>No transactions yet</span></div>
+      )}
+      {activityFeedback && <p className="feedback activity-feedback" role="status">{activityFeedback}</p>}
+    </section>
+  )
+
   return (
     <AppShell open={setModal} address={address} showWallet={() => {
       if (address) return navigate('/account')
@@ -501,31 +525,12 @@ export function App() {
         {page === 'My account' ? <AccountPage address={address} wrongChain={wrongChain} manager={manager.data}
           switchNetwork={() => void switchNetwork()} switching={switchChain.isPending}
           switchError={switchChain.error ? errorMessage(switchChain.error) : undefined} disconnect={() => disconnect.mutate({})}
+          session={sessionActivity} relayer={{ send: sendRelayerCall, operation, feedback: relayerFeedback }}
           connect={() => { connect.reset(); setModal('wallet') }} /> : page === 'Account' || page === 'Transaction' ? <ExplorerPage /> : page === 'Sign' ? <SignPage address={address}
           connect={() => { connect.reset(); setModal('wallet') }} /> : page === 'Activity' ? <>
-          <WorkspaceHeader title="Activity" description="Track pool volume, filter network transactions and review your session." />
+          <WorkspaceHeader title="Activity" description="Track pool volume and filter network transactions." />
           <PoolInsights />
-        <section className="panel activity-panel" aria-labelledby="activity-title">
-          <div className="panel-heading activity-heading">
-            <span className="section-icon"><Activity size={19} /></span>
-            <div><h2 id="activity-title">Your Activity</h2><p>Transactions submitted in this session</p></div>
-          </div>
-          {transactions.length > 0 ? (
-            <ul className="tx-list">
-              {transactions.map((tx) => <li key={tx.hash}>
-                <div><strong>{tx.action}</strong>{tx.amount && <small>{tx.amount}</small>}</div>
-                <div className="tx-hash"><TxLink hash={tx.hash} /><CopyButton value={tx.hash} label="Copy transaction hash" /></div>
-                {tx.status === 'Submitted' ? <button className="text-button" title="Check transaction status" onClick={() => void checkTransaction(tx)} disabled={Boolean(checking)}>{checking === tx.hash ? 'Checking…' : 'Submitted · Check'}</button>
-                  : <span className={`tx-status ${tx.status.toLowerCase()}`}>{tx.status}</span>}
-              </li>)}
-            </ul>
-          ) : (
-            <div className="activity-empty"><Clock3 size={18} /><span>No transactions yet</span></div>
-          )}
-          {activityFeedback && <p className="feedback activity-feedback" role="status">{activityFeedback}</p>}
-        </section>
-        </> : page === 'Relayer' ? <RelayerPage address={address} wrongChain={wrongChain} operation={operation} feedback={relayerFeedback}
-          connect={() => { connect.reset(); setModal('wallet') }} switchNetwork={() => void switchNetwork()} send={sendRelayerCall} /> : page === 'Miners' ? <MinersPage address={address} connect={() => { connect.reset(); setModal('wallet') }} /> : adminRoute && adminOwner ? (
+        </> : page === 'Relayer' ? <RelayerPage /> : page === 'Miners' ? <MinersPage /> : adminRoute && adminOwner ? (
           <AdminPage key={adminOwner} owner={adminOwner} manager={manager.data} unavailable={feeStatusError} feeRateLabel={feeRateLabel} operation={operation}
             feedback={adminFeedback} update={updateProtocol} claim={claimFees} />
         ) : <>
@@ -618,8 +623,7 @@ export function App() {
 
         <footer className="page-footer">
           <span><Radio size={15} /> Testnet transactions use test TAO.</span>
-          {page === 'Pools' && ready && poolStates.data && !poolStates.isError &&
-            <span><Box size={14} /> Finalized block #{poolStates.data.blockNumber.toLocaleString('en-US')}</span>}
+          {ready && <span><Box size={14} /> Finalized block #{network.data!.blockNumber.toLocaleString('en-US')}</span>}
         </footer>
       </main>
 

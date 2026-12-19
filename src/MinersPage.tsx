@@ -1,12 +1,9 @@
 import { useState } from 'react'
-import type { Address } from 'viem'
 import { useQuery } from '@tanstack/react-query'
-import { Trophy } from 'lucide-react'
+import { ArrowRight, Trophy } from 'lucide-react'
 import { apiGet } from './api'
 import { formatTao } from './contracts'
-import { MinerReport } from './MinerReport'
 import { WorkspaceHeader } from './ProtocolHeader'
-import { useRelayInfo } from './relayInfo'
 
 type Board = { epoch_number?: number | null; items: { hotkey: string; volume_wei: string; uid?: number | null; reward_wei?: string | null; actual_reward_wei?: string | null }[] }
 
@@ -49,13 +46,10 @@ function Leaderboard() {
   </section>
 }
 
-export function MinersPage({ address, connect }: { address?: Address; connect: () => void }) {
-  // The relayer parts of the report only show while relaying is available.
-  const info = useRelayInfo().data
-  const relaying = info?.mode === 'public' && info.open
+export function MinersPage() {
   return <>
-    <WorkspaceHeader title="Miners" description="Compare 24-hour volume and check your miner rewards." />
+    <WorkspaceHeader title="Miners" description="Compare 24-hour volume across miners." />
+    <p className="page-action"><a className="secondary-button" href="/account/miner">See your miner report <ArrowRight size={16} /></a></p>
     <Leaderboard />
-    <MinerReport relaying={relaying} address={address} connect={connect} />
   </>
 }

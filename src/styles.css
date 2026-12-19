@@ -1157,3 +1157,17 @@ a.chain-link:hover { text-decoration: underline; }
 .account-actions { @apply flex flex-wrap items-center gap-2; padding: 12px 24px 18px; border-top: 1px solid var(--border); }
 .leaderboard > .feedback { margin: 0; padding: 16px 21px 0; }
 .leaderboard > .text-button { margin: 12px 21px 16px; }
+
+.account-tabs.segmented { grid-template-columns: repeat(4, minmax(0, 1fr)); max-width: 520px; margin-bottom: 14px; }
+.account-tabs a { @apply flex min-h-10 items-center justify-center; border-radius: 8px; font-size: .85rem; font-weight: 600; color: var(--muted); }
+.account-tabs a[aria-current='page'] { background: var(--surface); color: var(--accent); }
+.activity-table { width: 100%; min-width: 880px; font-size: .8rem; font-variant-numeric: tabular-nums; }
+.activity-table :is(th, td) { padding: 12px 10px; text-align: left; white-space: nowrap; }
+.activity-table th { font-weight: 600; }
+.activity-table thead th { font-size: .74rem; color: var(--muted); background: var(--raised); }
+.activity-table tr + tr { border-top: 1px solid var(--border); }
+.activity-table tbody tr:hover { background: var(--raised); }
+.activity-table td .chain-link { display: block; }
+.activity-filters .filter-wide { grid-column: 1 / -1; }
+
+.page-action { margin-bottom: 14px; }

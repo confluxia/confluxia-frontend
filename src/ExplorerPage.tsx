@@ -136,7 +136,7 @@ function Transaction({ hash }: { hash: Hash }) {
 }
 
 /** Indexed transactions that an address sent, or for a contract, that call it or that it emits. */
-export function TransactionHistory({ address, by, enabled }: { address: Address; by: 'caller' | 'contract' | 'pool'; enabled: boolean }) {
+function TransactionHistory({ address, by, enabled }: { address: Address; by: 'caller' | 'contract' | 'pool'; enabled: boolean }) {
   const [cursors, setCursors] = useState<string[]>([])
   const cursor = cursors.at(-1)
   const activity = useQuery({

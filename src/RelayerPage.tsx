@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { KeyRound, Link2, RadioTower, TriangleAlert } from 'lucide-react'
+import { ArrowRight, Link2, RadioTower, TriangleAlert } from 'lucide-react'
 import { formatUnits, parseAbi, parseUnits, type Abi, type Address } from 'viem'
 import { usePublicClient } from 'wagmi'
 import { formatTao, protocol, testnet } from './contracts'
@@ -55,7 +55,7 @@ const manager = { address: protocol.feeManager, abi: managerAbi } as const
 /** The contract's VIRTUAL_SHARES, used to price a stake the way the contract does. */
 const virtualShares = 10n ** 9n
 
-export function usePosition(address: Address) {
+function usePosition(address: Address) {
   const client = usePublicClient({ chainId: testnet.id })
   return useQuery({
     queryKey: ['my-position', address], enabled: Boolean(client), refetchInterval: 30_000,
@@ -239,14 +239,11 @@ function LinkPanel({ address }: { address: Address }) {
   </>
 }
 
-export function RelayerPage({ address, wrongChain, connect, switchNetwork, send, operation, feedback }: {
-  address?: Address; wrongChain: boolean; connect: () => void; switchNetwork: () => void
+/** The guide and the controls for the connected wallet's own relayer. Shown on the account page. */
+export function RelayerManagement({ address, wrongChain, switchNetwork, send, operation, feedback }: {
+  address: Address; wrongChain: boolean; switchNetwork: () => void
   send: Send; operation: string; feedback?: Feedback
 }) {
-  const info = useRelayInfo().data
-  const mode = info?.mode
-  // Miners can only relay once an admin has switched to public mode and left relaying on.
-  const unsupported = info && !(info.mode === 'public' && info.open)
   const panel = (icon: React.ReactNode, title: string, text: string, children: React.ReactNode) =>
     <section className="panel leaderboard">
       <div className="panel-heading activity-heading">
@@ -257,6 +254,21 @@ export function RelayerPage({ address, wrongChain, connect, switchNetwork, send,
     </section>
 
   return <>
+    <RelayerGuide address={address} />
+    {panel(<Link2 size={19} />, 'Link and opt in', 'A relayer belongs to a registered miner hotkey.',
+      <LinkPanel key={address} address={address} />)}
+    {panel(<RadioTower size={19} />, 'Stake', 'Your staked alpha is the collateral that limits what you can relay.',
+      wrongChain ? <button type="button" className="primary-button" onClick={switchNetwork}>Switch to Bittensor Testnet</button>
+        : <StakePanel key={address} address={address} send={send} operation={operation} feedback={feedback} />)}
+  </>
+}
+
+export function RelayerPage() {
+  const info = useRelayInfo().data
+  // Miners can only relay once an admin has switched to public mode and left relaying on.
+  const unsupported = info && !(info.mode === 'public' && info.open)
+
+  return <>
     <WorkspaceHeader title="Relayer" description="Relayers submit withdrawals and pay gas on behalf of pool users." />
     {unsupported && <section className="scheduled-fee-banner" role="alert">
       <span className="section-icon"><TriangleAlert size={19} aria-hidden="true" /></span>
@@ -265,16 +277,7 @@ export function RelayerPage({ address, wrongChain, connect, switchNetwork, send,
         <p>You cannot receive relay jobs at the moment.</p>
       </div>
     </section>}
-    <RelayerGuide address={address} />
-    {!address ? panel(<KeyRound size={19} />, 'Manage your relayer', 'Connect the EVM wallet that your relayer uses.',
-      <button type="button" className="primary-button" onClick={connect}>Connect wallet</button>) : <>
-      {panel(<Link2 size={19} />, 'Link and opt in', 'A relayer belongs to a registered miner hotkey.',
-        <LinkPanel key={address} address={address} />)}
-      {panel(<RadioTower size={19} />, 'Stake', 'Your staked alpha is the collateral that limits what you can relay.', <>
-        {wrongChain ? <button type="button" className="primary-button" onClick={switchNetwork}>Switch to Bittensor Testnet</button>
-          : <StakePanel key={address} address={address} send={send} operation={operation} feedback={feedback} />}
-      </>)}
-    </>}
-    {mode === 'public' && <RelayersPanel />}
+    <p className="page-action"><a className="primary-button" href="/account/relayer">Become a relayer <ArrowRight size={16} /></a></p>
+    <RelayersPanel />
   </>
 }

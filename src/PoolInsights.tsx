@@ -1,14 +1,14 @@
 import { useId, useState } from 'react'
 import * as Select from '@radix-ui/react-select'
 import { useQuery } from '@tanstack/react-query'
-import { isAddress } from 'viem'
+import { isAddress, isHash } from 'viem'
 import {
   ArrowDownToLine, ArrowUpFromLine, ChartNoAxesColumn, Check, ChevronDown, ChevronUp, CodeXml,
   LayoutGrid, ListFilter, Radio, RotateCcw, SearchX, type LucideIcon,
 } from 'lucide-react'
 import { apiGet } from './api'
 import { allPools, formatTao, pools, shortHex } from './contracts'
-import { TxLink } from './Links'
+import { ActivityTable, type ActivityPage } from './ActivityTable'
 
 type Volume = { deposit_wei: string; withdrawal_wei: string; total_wei: string }
 type Block = { block_number: number; block_time: string }
@@ -22,13 +22,6 @@ type Report = {
   windows: Record<string, Volume>
   pools: Record<string, Record<string, Volume>>
 }
-type Action = {
-  tx_hash: string; source: string; block_number: number; block_time: string
-  method: string | null; destination: string | null; successful: boolean
-  events: { name: string | null; contract: string; arguments?: { to?: string } | null }[]
-}
-type Page = { items: Action[]; next_cursor: string | null }
-
 const zero = { deposit_wei: '0', withdrawal_wei: '0', total_wei: '0' }
 const windows = ['1h', '24h', '7d', '30d', 'all']
 const tao = (value: string) => formatTao(BigInt(value))
@@ -111,7 +104,7 @@ function VolumePanel() {
   </section>
 }
 
-const emptyFilters = { method: '', pool: '', block_number: '', caller: '', recipient: '' }
+const emptyFilters = { tx_hash: '', method: '', pool: '', block_number: '', caller: '', recipient: '' }
 type Filters = typeof emptyFilters
 type FilterOption = { value: string; label: string; icon?: LucideIcon; retired?: boolean }
 
@@ -161,6 +154,7 @@ function FilterSelect({ label, name, value, options, onChange }: {
 function filterSummary(filters: Filters) {
   const pool = allPools.find(p => p.address === filters.pool)
   return [
+    filters.tx_hash && `Transaction ${shortHex(filters.tx_hash)}`,
     filters.method === 'withdraw' ? 'Withdrawals' : filters.method === 'deposit' ? 'Deposits' : filters.method,
     pool && `${pool.amount} TAO pool`,
     filters.block_number && `Block #${filters.block_number}`,
@@ -204,6 +198,9 @@ function ActivityFilters({ filters, apply }: { filters: Filters; apply: (filters
     if (draft.block_number && BigInt(draft.block_number) >= 2n ** 63n) {
       return invalid('block_number', 'Block number exceeds the maximum of 9,223,372,036,854,775,807.')
     }
+    if (draft.tx_hash && !isHash(draft.tx_hash)) {
+      return invalid('tx_hash', 'Enter a full transaction hash starting with 0x followed by 64 hexadecimal characters.')
+    }
     for (const field of ['caller', 'recipient'] as const) {
       if (draft[field] && !isAddress(draft[field], { strict: false })) {
         return invalid(field, `Enter a valid ${field} address starting with 0x followed by 40 hexadecimal characters.`)
@@ -225,6 +222,10 @@ function ActivityFilters({ filters, apply }: { filters: Filters; apply: (filters
       </button>
     </div>
     <form className="activity-filters" aria-label="Filter network activity" onSubmit={submit} autoComplete="off">
+      <label className="filter-wide">Transaction hash
+        <input name="tx_hash" placeholder="0x…" value={draft.tx_hash} spellCheck={false} autoCapitalize="none"
+          aria-invalid={error?.field === 'tx_hash'} onChange={e => update({ tx_hash: e.target.value.trim() })} />
+      </label>
       <FilterSelect name="method" label="Method" options={methodOptions} value={draft.method}
         onChange={method => update({ method, recipient: '' })} />
       <FilterSelect name="pool" label="Pool" options={poolOptions} value={draft.pool}
@@ -251,18 +252,6 @@ function ActivityFilters({ filters, apply }: { filters: Filters; apply: (filters
   </>
 }
 
-function actionLabel(item: Action, filters: Filters) {
-  // A single transaction can contain withdrawals from more than one pool.
-  const event = item.events.find(e => (e.name === 'Deposit' || e.name === 'Withdrawal')
-    && (!filters.pool || e.contract.toLowerCase() === filters.pool.toLowerCase())
-    && (filters.method !== 'withdraw' || e.name === 'Withdrawal')
-    && (filters.method !== 'deposit' || e.name === 'Deposit')
-    && (!filters.recipient || e.arguments?.to?.toLowerCase() === filters.recipient.toLowerCase()))
-  const pool = allPools.find(p => p.address.toLowerCase() === (event?.contract ?? item.destination)?.toLowerCase())
-  const label = event?.name || item.method || item.events[0]?.name || 'Contract call'
-  return label + (pool ? ' · ' + pool.amount + ' TAO' : '')
-}
-
 function ActivityPanel() {
   const [filters, setFilters] = useState(emptyFilters)
   const [pages, setPages] = useState<string[]>([])
@@ -274,7 +263,7 @@ function ActivityPanel() {
   if (cursor) params.set('cursor', cursor)
   const query = useQuery({
     queryKey: ['protocol-activity', filters, cursor],
-    queryFn: ({ signal }) => apiGet<Page>('activity?' + params, signal),
+    queryFn: ({ signal }) => apiGet<ActivityPage>('activity?' + params, signal),
     refetchInterval: cursor ? false : 15_000,
   })
   const next = query.data?.next_cursor
@@ -285,11 +274,7 @@ function ActivityPanel() {
     {query.data?.items.length === 0 && <div className="activity-empty" role="status">
       <SearchX size={18} /> {filterSummary(filters) ? 'No transactions match these filters.' : 'No transactions in the indexed blocks yet.'}
     </div>}
-    <ul className="tx-list network-feed">{query.data?.items.map(item => <li key={item.tx_hash}>
-      <div><strong>{actionLabel(item, filters)}</strong><small>{time(item.block_time)} · #{item.block_number}</small></div>
-      <div><TxLink hash={item.tx_hash} /><small>{item.source === 'native' ? 'Bittensor EVM · Native' : 'Bittensor EVM'}</small></div>
-      <span className={'tx-status ' + (item.successful ? 'confirmed' : 'reverted')}>{item.successful ? 'Confirmed' : 'Reverted'}</span>
-    </li>)}</ul>
+    {Boolean(query.data?.items.length) && <ActivityTable items={query.data!.items} shown={filters} label="network-activity-title" />}
     {(cursor || next) && <div className="feed-nav">
       {cursor && <button className="text-button" onClick={() => setPages(pages.slice(0, -1))}>Newer</button>}
       {next && <button className="text-button" onClick={() => setPages([...pages, next])}>Older</button>}

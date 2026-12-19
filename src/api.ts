@@ -14,7 +14,7 @@ export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> 
   return response.json()
 }
 
-type Status = { chain_id: number; synced: boolean; contracts: { address: string }[] }
+type Status = { chain_id: number; synced: boolean; indexed_through: number; contracts: { address: string }[] }
 
 export async function readStatus(signal?: AbortSignal) {
   const status = await apiGet<Status>('status', signal)
@@ -22,7 +22,7 @@ export async function readStatus(signal?: AbortSignal) {
   if (status.chain_id !== testnet.id || ![feeManager, ...pools].every(({ address }) => indexed.has(address.toLowerCase()))) {
     throw new Error('The Confluxia service uses different contracts than this app. Reload the page or try again later.')
   }
-  return { synced: status.synced }
+  return { synced: status.synced, blockNumber: status.indexed_through }
 }
 
 type PoolRow = {
