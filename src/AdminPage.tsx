@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Percent, ShieldCheck, Wallet } from 'lucide-react'
+import { ArrowRight, Percent, ShieldCheck, Wallet } from 'lucide-react'
 import { getAddress, isAddress, isAddressEqual, zeroAddress, type Address, type Hex } from 'viem'
 import type { Manager } from './api'
 import { formatFeeBps, formatTao, protocol } from './contracts'
@@ -110,6 +110,7 @@ export function AdminPage({ owner, manager, unavailable, feeRateLabel, operation
   return (
     <>
       <WorkspaceHeader title="Admin" description="Manage fees, rewards, relayer staking and access on Bittensor Testnet." />
+      <p className="page-action"><a className="secondary-button" href="/admin/analytics">Miner analytics <ArrowRight size={16} /></a></p>
       <div className="panel admin-manager">
         <span><ShieldCheck size={18} /> Fee manager</span>
         <span className="identifier">

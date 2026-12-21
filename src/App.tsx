@@ -22,6 +22,7 @@ import { createNote, hashCommitment, parseNote } from './notes'
 import { prepareWithdrawal } from './proofs'
 import { ThemeToggle } from './ThemeToggle'
 import { AdminPage, feeManagerActions, type FeeManagerCall } from './AdminPage'
+import { AnalyticsPage } from './AnalyticsPage'
 import { ScheduledFeeBanner } from './FeeUpdateNotice'
 import { currentPath, subscribeToRoute, navigate } from './router'
 
@@ -32,6 +33,7 @@ type Transaction = { hash: Hash; action: Action; amount: string; status: 'Submit
 
 const compactSidebarQuery = '(max-width: 860px)'
 const adminPath = '/admin'
+const analyticsPath = '/admin/analytics'
 const refreshMs = 30_000
 /** The service's finalized block moves about every 12 seconds, so the number on screen follows closely. */
 const statusRefreshMs = 6_000
@@ -53,7 +55,8 @@ function currentPage() {
   if (path.startsWith('/address/')) return 'Account'
   if (path === '/account' || path.startsWith('/account/')) return 'My account'
   switch (path) {
-    case adminPath: return 'Admin'
+    case adminPath:
+    case analyticsPath: return 'Admin'
     case '/activity': return 'Activity'
     case '/miners': return 'Miners'
     case '/relayer': return 'Relayer'
@@ -185,6 +188,8 @@ export function App() {
   const queryClient = useQueryClient()
   const route = useSyncExternalStore(subscribeToRoute, currentPage)
   const adminRoute = route === 'Admin'
+  // Both admin pages share a title, so the path tells them apart.
+  const path = useSyncExternalStore(subscribeToRoute, currentPath)
   const [depositPool, setDepositPool] = useState(pools[0])
   const [tab, setTab] = useState<'Deposit' | 'Withdraw'>('Deposit')
   const [useRelayer, setUseRelayer] = useState(false)
@@ -530,10 +535,10 @@ export function App() {
           connect={() => { connect.reset(); setModal('wallet') }} /> : page === 'Activity' ? <>
           <WorkspaceHeader title="Activity" description="Track pool volume and filter network transactions." />
           <PoolInsights />
-        </> : page === 'Relayer' ? <RelayerPage /> : page === 'Miners' ? <MinersPage /> : adminRoute && adminOwner ? (
+        </> : page === 'Relayer' ? <RelayerPage /> : page === 'Miners' ? <MinersPage /> : adminRoute && adminOwner ? (path === analyticsPath ? <AnalyticsPage key={adminOwner} owner={adminOwner} /> : (
           <AdminPage key={adminOwner} owner={adminOwner} manager={manager.data} unavailable={feeStatusError} feeRateLabel={feeRateLabel} operation={operation}
             feedback={adminFeedback} update={updateProtocol} claim={claimFees} />
-        ) : <>
+        )) : <>
         {currentFee?.pending && <ScheduledFeeBanner rate={currentFee.rate} pending={currentFee.pending}
           busy={busy || switchChain.isPending} openWithdrawal={openWithdrawal} />}
         <PoolHero openGuide={() => setModal('guide')} />
