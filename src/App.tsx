@@ -24,7 +24,7 @@ import { ThemeToggle } from './ThemeToggle'
 import { AdminPage, feeManagerActions, type FeeManagerCall } from './AdminPage'
 import { AnalyticsPage } from './AnalyticsPage'
 import { ScheduledFeeBanner } from './FeeUpdateNotice'
-import { currentPath, subscribeToRoute, navigate } from './router'
+import { currentPath, subscribeToRoute, navigate, replacePath } from './router'
 
 type Modal = 'wallet' | 'contracts' | 'guide' | 'note'
 type Action = 'Deposit' | 'Withdraw' | 'Claim fees' | typeof feeManagerActions[keyof typeof feeManagerActions]
@@ -179,7 +179,7 @@ function AppShell({ children, open, showWallet, address, online, page, canAdmin 
 
 export function App() {
   const client = usePublicClient({ chainId: testnet.id })
-  const { address, chainId } = useConnection()
+  const { address, chainId, status: walletStatus } = useConnection()
   const connect = useConnect()
   const connectors = useConnectors()
   const disconnect = useDisconnect()
@@ -235,6 +235,15 @@ export function App() {
     manager.data?.admins.some((admin) => isAddressEqual(admin, address)) ? address : undefined
   const adminPage = adminRoute && Boolean(adminOwner)
   const page = adminRoute && !adminOwner ? 'Pools' : route
+  // Visitors who are not admins move to the pools page. Wait until that is known, so that a reload keeps an admin here.
+  const notAdmin = adminRoute && !adminOwner && walletStatus !== 'connecting' && walletStatus !== 'reconnecting' &&
+    (!address || (ready && Boolean(manager.data) && !manager.isError))
+  useEffect(() => {
+    if (!notAdmin) return
+    // The wallet starts to reconnect just after the first render, which cancels this.
+    const timer = window.setTimeout(() => replacePath('/'), 1000)
+    return () => window.clearTimeout(timer)
+  }, [notAdmin])
 
   const wrongChain = Boolean(address && chainId !== testnet.id)
   const busy = Boolean(operation) || relaying
