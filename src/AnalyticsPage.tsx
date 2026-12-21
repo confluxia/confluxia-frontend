@@ -19,7 +19,8 @@ type Miner = {
 type Epoch = {
   epoch_block: number; epoch_number: number; in_progress: boolean; partial: boolean; start_block: number
   end_time: string | null; protocol_fees_wei: string | null
-  alpha_price_wei: string | null; alpha_price_block: number | null; deposit_wei: string; withdrawal_wei: string
+  alpha_price_wei: string | null; alpha_price_block: number | null
+  miner_share: number | null; miner_alpha_rao: string | null; deposit_wei: string; withdrawal_wei: string
   miners: Miner[]
 }
 type Report = { netuid: number; epoch_blocks: number; indexed_through: number; owner_hotkey: string | null; epochs: Epoch[] }
@@ -96,11 +97,11 @@ function EpochMiners({ report, hotkey }: { report: Report; hotkey: string }) {
     .map((miner) => ({ epoch, miner })))
   return <section className="panel analytics-panel" aria-labelledby="analytics-epochs">
     <div className="panel-heading activity-heading"><div><h2 id="analytics-epochs">By epoch and miner</h2>
-      <p>Newest first. Volume and alpha price in TAO, alpha earned in α.</p></div></div>
+      <p>Newest first. Volume and alpha price in TAO. Alpha earned is miner incentive only, without validator dividends, in α.</p></div></div>
     <div className="table-scroll"><table className="pool-stats analytics-table">
       <thead><tr><th>Epoch ID</th><th>Start block</th><th>End block</th><th>UID</th><th>Hotkey</th><th>Coldkey</th>
         <th>EVM address</th><th>Deposit volume</th><th>Incentive</th><th>Alpha price</th><th>Price block</th>
-        <th>Alpha earned</th></tr></thead>
+        <th>Miner share</th><th>Alpha earned</th></tr></thead>
       <tbody>{rows.slice(0, shown).map(({ epoch, miner }) => <tr key={epoch.epoch_block + miner.hotkey}>
         <th scope="row">{epoch.epoch_number}{epoch.in_progress && <small> in progress</small>}
           {epoch.partial && <small> partial</small>}</th>
@@ -110,7 +111,7 @@ function EpochMiners({ report, hotkey }: { report: Report; hotkey: string }) {
         <td><strong>{tao(miner.deposit_wei)}</strong>{Object.entries(miner.deposit_pools)
           .map(([pool, amount]) => <small className="analytics-pool" key={pool}>{poolName(pool)}: {tao(amount)}</small>)}</td>
         <td>{percent(miner.incentive)}</td><td>{tao(epoch.alpha_price_wei)}</td><td>{epoch.alpha_price_block ?? '—'}</td>
-        <td>{alphaText(miner.alpha_rao)}</td>
+        <td>{percent(epoch.miner_share)}</td><td>{alphaText(miner.alpha_rao)}</td>
       </tr>)}</tbody>
     </table></div>
     {rows.length > shown && <div className="feed-nav"><button type="button" className="text-button"
@@ -125,11 +126,13 @@ function download(report: Report) {
     'alpha_value_wei'] as const
   const lines = report.epochs.flatMap((epoch) => epoch.miners.map((miner) => [
     epoch.epoch_number, epoch.start_block, epoch.epoch_block, epoch.end_time ?? '', epoch.in_progress,
-    epoch.alpha_price_wei ?? '', epoch.alpha_price_block ?? '', miner.coldkey ?? '', miner.evm_addresses.join(' '),
+    epoch.alpha_price_wei ?? '', epoch.alpha_price_block ?? '', epoch.miner_share ?? '',
+    epoch.miner_alpha_rao ?? '', miner.coldkey ?? '', miner.evm_addresses.join(' '),
     ...pools.map((pool) => miner.deposit_pools[pool] ?? '0'), ...columns.map((c) => miner[c] ?? ''),
   ].join(',')))
   const url = URL.createObjectURL(new Blob(
-    [['epoch', 'start_block', 'end_block', 'end_time', 'in_progress', 'alpha_price_wei', 'alpha_price_block', 'coldkey',
+    [['epoch', 'start_block', 'end_block', 'end_time', 'in_progress', 'alpha_price_wei', 'alpha_price_block', 'miner_share',
+      'miner_alpha_rao', 'coldkey',
       'evm_addresses', ...pools.map((pool) => 'deposit_wei ' + poolName(pool)), ...columns].join(',') + '\n' + lines.join('\n') + '\n'],
     { type: 'text/csv' }))
   const link = Object.assign(document.createElement('a'), { href: url, download: `sn${report.netuid}-miner-analytics.csv` })
