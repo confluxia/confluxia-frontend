@@ -157,6 +157,13 @@ export function shortHex(value: string) {
   return `${value.slice(0, 6)}…${value.slice(-4)}`
 }
 
+/** Rounded to 4 decimals. An amount too small for that must not read as zero. */
+export function formatTaoRounded(value: bigint) {
+  const step = 10n ** 14n
+  const rounded = (value + step / 2n) / step * step
+  return value > 0n && !rounded ? '<0.0001' : formatTao(rounded)
+}
+
 export function formatTao(value: bigint) {
   const [whole, decimals] = formatEther(value).split('.')
   const integer = new Intl.NumberFormat('en-US').format(BigInt(whole))

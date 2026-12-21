@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { ArrowRight, Trophy } from 'lucide-react'
 import { apiGet } from './api'
-import { formatTao } from './contracts'
+import { formatTao, formatTaoRounded } from './contracts'
 import { WorkspaceHeader } from './ProtocolHeader'
 
 type Board = { epoch_number?: number | null; items: { hotkey: string; volume_wei: string; uid?: number | null; reward_wei?: string | null; actual_reward_wei?: string | null }[] }
@@ -31,9 +31,9 @@ function Leaderboard() {
           <th scope="row">#{index + 1}</th>
           <td><span aria-hidden="true">UID</span>{miner.uid ?? '—'}</td>
           <td><code>{miner.hotkey}</code></td>
-          <td><span aria-hidden="true">Volume (TAO)</span><strong>{formatTao(BigInt(miner.volume_wei))}</strong></td>
-          <td><span aria-hidden="true">Score (TAO)</span>{miner.reward_wei ? formatTao(BigInt(miner.reward_wei)) : '—'}</td>
-          <td><span aria-hidden="true">Paid (TAO)</span>{miner.actual_reward_wei ? formatTao(BigInt(miner.actual_reward_wei)) : '—'}</td>
+          <td><span aria-hidden="true">Volume (TAO)</span><strong title={formatTao(BigInt(miner.volume_wei))}>{formatTaoRounded(BigInt(miner.volume_wei))}</strong></td>
+          <td><span aria-hidden="true">Score (TAO)</span>{miner.reward_wei ? <data value={miner.reward_wei} title={formatTao(BigInt(miner.reward_wei))}>{formatTaoRounded(BigInt(miner.reward_wei))}</data> : '—'}</td>
+          <td><span aria-hidden="true">Paid (TAO)</span>{miner.actual_reward_wei ? <data value={miner.actual_reward_wei} title={formatTao(BigInt(miner.actual_reward_wei))}>{formatTaoRounded(BigInt(miner.actual_reward_wei))}</data> : '—'}</td>
         </tr>)}</tbody>
       </table>
       {data.epoch_number && <p className="index-note">For epoch {data.epoch_number}: miners share all protocol fees collected in it, in proportion to their scores.</p>}
