@@ -1168,6 +1168,10 @@ a.chain-link:hover { text-decoration: underline; }
 .activity-table tr + tr { border-top: 1px solid var(--border); }
 .activity-table tbody tr:hover { background: var(--raised); }
 .activity-table td .chain-link { display: block; }
+/* The outer columns line up with the filters and headings above the table. */
+.activity-table :is(th, td):first-child { padding-left: 21px; }
+.activity-table :is(th, td):last-child { padding-right: 21px; }
+.activity-table td .tx-hash + .tx-hash { margin-top: 4px; }
 .activity-filters .filter-wide { grid-column: 1 / -1; }
 
 .page-action { margin-bottom: 14px; }

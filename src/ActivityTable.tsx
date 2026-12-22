@@ -39,12 +39,18 @@ function movement(item: Action, shown: Shown) {
   const direct = item.method === 'deposit' || item.method === 'withdraw' ? poolAt(item.destination) : undefined
   const pools = events.length ? events.map((e) => poolAt(e.contract)).filter((pool) => pool !== undefined)
     : direct ? [direct] : []
-  const recipients = events.flatMap((e) => e.arguments?.to ?? [])
+  // A withdrawal pays the address it names. A deposit pays nobody, so its column shows the pool that receives the TAO.
+  const recipients = events.flatMap((e) => e.name === 'Deposit' ? e.contract : e.arguments?.to ?? [])
   if (!events.length && item.method === 'withdraw' && item.arguments?._recipient) recipients.push(item.arguments._recipient)
+  if (!events.length && item.method === 'deposit' && direct) recipients.push(direct.address)
   return {
     amount: pools.length ? formatTao(pools.reduce((total, pool) => total + pool.value, 0n)) + ' TAO' : managed(item),
-    recipients: [...new Set(recipients)],
+    recipients: recipients.filter((to, index) => recipients.findIndex((other) => same(other, to)) === index),
   }
+}
+
+function Address({ address, label }: { address: string; label: string }) {
+  return <div className="tx-hash"><AddressLink address={address} /><CopyButton value={address} label={label} /></div>
 }
 
 export function ActivityTable({ items, shown = {}, label }: { items: Action[]; shown?: Shown; label: string }) {
@@ -53,10 +59,10 @@ export function ActivityTable({ items, shown = {}, label }: { items: Action[]; s
     <tbody>{items.map((item) => {
       const { amount, recipients } = movement(item, shown)
       return <tr key={item.tx_hash}>
-        <td><AddressLink address={item.sender} /></td>
+        <td><Address address={item.sender} label="Copy caller address" /></td>
         <th scope="row">{item.method ?? item.events?.find((e) => e.name)?.name ?? 'Contract call'}</th>
         <td>{amount}</td>
-        <td>{recipients.length ? recipients.map((to) => <AddressLink key={to} address={to} />) : '—'}</td>
+        <td>{recipients.length ? recipients.map((to) => <Address key={to} address={to} label="Copy recipient address" />) : '—'}</td>
         <td><div className="tx-hash"><TxLink hash={item.tx_hash} /><CopyButton value={item.tx_hash} label="Copy transaction hash" /></div></td>
         <td><time dateTime={item.block_time}>{new Date(item.block_time).toLocaleString()}</time></td>
         <td><span className={'tx-status ' + (item.successful ? 'confirmed' : 'reverted')}>{item.successful ? 'Confirmed' : 'Reverted'}</span></td>
