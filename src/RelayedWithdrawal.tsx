@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { getAddress, isAddress, zeroAddress } from 'viem'
 import { ArrowUpFromLine, LockKeyhole } from 'lucide-react'
+import { apiUrl } from './api'
 import { formatTao, pools, shortHex } from './contracts'
 import { parseNote } from './notes'
 import { prepareWithdrawal } from './proofs'
@@ -11,7 +12,7 @@ import { TxLink } from './Links'
 type Quote = { token: string; operator: string; fee: string }
 
 async function relayRequest<T>(path: string, body: object): Promise<T> {
-  const response = await fetch('/api/v1/relay/' + path, {
+  const response = await fetch(apiUrl('relay/' + path), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     signal: AbortSignal.timeout(30_000),
   })

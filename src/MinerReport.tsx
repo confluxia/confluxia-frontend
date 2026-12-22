@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useSignMessage } from 'wagmi'
 import type { Address } from 'viem'
 import { UserRound } from 'lucide-react'
+import { apiUrl } from './api'
 import { allPools, formatTao, shortHex } from './contracts'
 import { alpha, capacity, positionStatus, type Position } from './RelayersPanel'
 import { AddressLink, TxLink } from './Links'
@@ -28,7 +29,7 @@ export class ApiError extends Error {
 }
 
 export async function post<T>(path: string, body: object, headers: Record<string, string> = {}): Promise<T> {
-  const response = await fetch('/api/v1/' + path, {
+  const response = await fetch(apiUrl(path), {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
     signal: AbortSignal.timeout(20_000),
   }).catch(() => null)

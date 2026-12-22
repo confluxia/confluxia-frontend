@@ -1,10 +1,16 @@
 import { getAddress, type Address, type Hex } from 'viem'
 import { feeManager, pools, testnet, type Pool } from './contracts'
 
+/** The backend origin. Empty, it is this site: nginx, or the dev server, forwards /api to the backend. */
+const apiOrigin = (import.meta.env.VITE_CONFLUXIA_API_URL ?? '').trim().replace(/\/+$/, '')
+
+/** The address of a backend API v1 path. */
+export const apiUrl = (path: string) => apiOrigin + '/api/v1/' + path
+
 /** Finalized data from the Confluxia backend. Only wallet actions use the RPC directly. */
 export async function apiGet<T>(path: string, signal?: AbortSignal): Promise<T> {
   const timeout = AbortSignal.timeout(20_000)
-  const response = await fetch('/api/v1/' + path, {
+  const response = await fetch(apiUrl(path), {
     cache: 'no-store', credentials: 'omit', signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   }).catch((error) => {
     if (signal?.aborted) throw error

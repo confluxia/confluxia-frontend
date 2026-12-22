@@ -3,12 +3,13 @@ import { useQueryClient } from '@tanstack/react-query'
 import { RadioTower } from 'lucide-react'
 import { useSignMessage } from 'wagmi'
 import { isAddress, type Address } from 'viem'
+import { apiUrl } from './api'
 import { useRelayInfo } from './relayInfo'
 
 type Challenge = { challenge_id: string; message: string }
 
 export async function post<T>(path: string, body: object): Promise<T> {
-  const response = await fetch('/api/v1/' + path, {
+  const response = await fetch(apiUrl(path), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
     signal: AbortSignal.timeout(20_000),
   }).catch(() => null)
