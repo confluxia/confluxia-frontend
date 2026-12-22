@@ -1,0 +1,38 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node .yarn/releases/yarn-4.19.0.cjs install --immutable
+      - run: node .yarn/releases/yarn-4.19.0.cjs typecheck
+      - run: node .yarn/releases/yarn-4.19.0.cjs build
+      - run: docker build -t confluxia-web:ci .
+
+  # After the checks pass on main, ask the umbrella repository to point at this commit and deploy it.
+  # Needs the UMBRELLA_TOKEN secret (see docs/ci-cd.md in the umbrella repository). Skipped without it.
+  notify:
+    needs: [test]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify the umbrella repository
+        env:
+          TOKEN: ${{ secrets.UMBRELLA_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ]; then echo "::notice::UMBRELLA_TOKEN is not set, so nothing is deployed."; exit 0; fi
+          curl -fsS -X POST https://api.github.com/repos/confluxia/confluxia-mono/dispatches \
+            -H "Authorization: Bearer $TOKEN" -H "Accept: application/vnd.github+json" \
+            -d '{"event_type":"project-updated","client_payload":{"path":"apps/frontend","sha":"'"$GITHUB_SHA"'"}}'
