@@ -19,7 +19,7 @@ The backend API supplies all shared data: pool balances and deposits, fees, trea
 
 The RPC is used only for the connected wallet's own transactions: simulating them before signing and reading their receipts. The public Confluxia RPC refuses requests that browsers send from other sites, so the app reaches it through its own site's `/rpc`.
 
-Settings are fixed when the app is built. Copy [.env.example](.env.example) to `.env.local` for development. Docker builds take them from the root `.env` instead (see [infrastructure](../../infrastructure/README.md)).
+Settings are fixed when the app is built. Copy [.env.example](.env.example) to `.env.local` for development. Docker builds take them from the root `.env` instead (see [infrastructure](https://github.com/confluxia/confluxia-mono/blob/main/infrastructure/README.md)).
 
 | Setting | Default | Purpose |
 |---|---|---|
